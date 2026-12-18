@@ -1639,6 +1639,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     state.modelLayoutInitialized=true;state.modelLayoutVersion=3;save();
   }
+  const planFurnitureFill='#fff';
   function drawKitchenIsland(item,b,color){
     const horizontal=item.w>=item.d;
     const long=horizontal?item.w:item.d,depth=horizontal?item.d:item.w;
@@ -1647,7 +1648,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const c=Math.cos(angle),s=Math.sin(angle);
     const world=(x,y)=>[item.x+x*c-y*s,item.y+x*s+y*c];
     poly([[-long/2,-depth/2],[long/2,-depth/2],[long/2,depth/2],[-long/2,depth/2]].map(p=>world(...p)),
-      b,'#eee5d4',color,selectedFurnitureId===item.id?1.35:.95);
+      b,planFurnitureFill,color,selectedFurnitureId===item.id?1.35:.95);
     const paths=M.dxfFurniture?.kitchenRun?.paths;
     if(!paths||paths.length<35)return;
     // Separate the sink and hob from the original wall run and place them
@@ -1672,6 +1673,29 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const width=quarterTurn?sourceDepth:sourceWidth,depth=quarterTurn?sourceWidth:sourceDepth;
     return Math.min(item.w/width,item.d/depth);
   }
+  const dxfFurnitureOutlines=new WeakMap();
+  function dxfFurnitureOutline(type,symbol){
+    const cached=dxfFurnitureOutlines.get(symbol);
+    if(cached)return cached;
+    const [w,d]=symbol.size;
+    let outline=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]];
+    if(['chair','cat','planter','roundTable','toilet','piano','tv'].includes(type)){
+      const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+      const points=symbol.paths.flat().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+      const half=sequence=>{
+        const hull=[];
+        for(const point of sequence){
+          while(hull.length>=2&&cross(hull.at(-2),hull.at(-1),point)<=0)hull.pop();
+          hull.push(point);
+        }
+        return hull.slice(0,-1);
+      };
+      const hull=[...half(points),...half(points.reverse())];
+      if(hull.length>=3)outline=hull;
+    }
+    dxfFurnitureOutlines.set(symbol,outline);
+    return outline;
+  }
   function drawDxfFurniture(item,b,color){
     const symbol=M.dxfFurniture?.[item.type==='counter'?'compactKitchenRun':item.type];
     if(!symbol)return false;
@@ -1689,10 +1713,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const swap=Math.abs(sn)>.5;
     const scale=cadFootprintScale(item,symbol,swap);
     const projectBlock=(x,y)=>[item.x+(x*cs-y*sn)*scale,item.y+(x*sn+y*cs)*scale];
-    if(['counter','sofa','sofaTwo','basin'].includes(item.type)){
-      const [w,d]=symbol.size;
-      poly([[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(v=>projectBlock(...v)),b,item.type==='counter'?'#eee5d4':'#fffdf8',null);
-    }
+    const outline=dxfFurnitureOutline(item.type,symbol);
+    poly(outline.map(v=>projectBlock(...v)),b,planFurnitureFill,null);
     ctx.save();ctx.beginPath();
     for(const path of symbol.paths){path.forEach(([x,y],i)=>{
       const q=point(projectBlock(x,y),b);
@@ -1712,11 +1734,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const turn=rotation===90||rotation===270;
     const sourceW=turn?symbol.size[1]:symbol.size[0],sourceD=turn?symbol.size[0]:symbol.size[1];
     const scale=cadFootprintScale(item,symbol,turn);
-    if(item.type!=='faucet'){
-      const w=sourceW*scale,d=sourceD*scale;
-      poly([[item.x-w/2,item.y-d/2],[item.x+w/2,item.y-d/2],
-        [item.x+w/2,item.y+d/2],[item.x-w/2,item.y+d/2]],b,'#fffdf8',null);
-    }
+    const w=sourceW*scale,d=sourceD*scale;
+    poly([[item.x-w/2,item.y-d/2],[item.x+w/2,item.y-d/2],
+      [item.x+w/2,item.y+d/2],[item.x-w/2,item.y+d/2]],b,planFurnitureFill,null);
     ctx.save();ctx.beginPath();
     for(const path of symbol.paths){
       path.forEach(([x,y],i)=>{
@@ -1737,7 +1757,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const path=(vertices,fill)=>{
       ctx.beginPath();
       vertices.forEach(([x,y],i)=>{const p=q(x,y);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});
-      ctx.closePath();if(fill){ctx.fillStyle='#fffdf8';ctx.fill()}ctx.stroke();
+      ctx.closePath();if(fill){ctx.fillStyle=planFurnitureFill;ctx.fill()}ctx.stroke();
     };
     ctx.save();ctx.strokeStyle=color;ctx.lineWidth=1;
     path([[-.5,-.47],[-.3,-.47],[-.3,.47],[-.5,.47]],true);
@@ -1763,30 +1783,30 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     if(item.type==='roundTable'&&!M.dxfFurniture?.roundTable){
       const center=point([item.x,item.y],b),edge=point([item.x+item.w/2,item.y-item.d/2],b);
       ctx.beginPath();ctx.ellipse(center.x,center.y,edge.x-center.x,edge.y-center.y,0,0,Math.PI*2);
-      ctx.fillStyle='#eee5d4';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();return;
+      ctx.fillStyle=planFurnitureFill;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();return;
     }
     if(item.type==='island'){drawKitchenIsland(item,b,color);return}
     if(item.type==='media'&&M.dxfFurniture?.tv){
       const horizontal=item.w>=item.d;
       poly([[item.x-item.w/2,item.y-item.d/2],[item.x+item.w/2,item.y-item.d/2],
-        [item.x+item.w/2,item.y+item.d/2],[item.x-item.w/2,item.y+item.d/2]],b,'#fffdf8',color,1);
+        [item.x+item.w/2,item.y+item.d/2],[item.x-item.w/2,item.y+item.d/2]],b,planFurnitureFill,color,1);
       const [width,depth]=M.dxfFurniture.tv.size;
       drawDxfFurniture({...item,type:'tv',w:horizontal?width:depth,d:horizontal?depth:width,rotation:0},b,color);
       return;
     }
     if(drawDxfFurniture(item,b,color))return;
     if(drawCADFurniturePlanItem(item,b,color))return;
-    const rect=(x0,y0,x1,y1,fill='#fbfaf4',stroke=color,width=1.05)=>poly([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],b,fill,stroke,width);
+    const rect=(x0,y0,x1,y1,fill=planFurnitureFill,stroke=color,width=1.05)=>poly([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],b,fill,stroke,width);
     const x0=item.x-item.w/2,x1=item.x+item.w/2,y0=item.y-item.d/2,y1=item.y+item.d/2;
     if(item.type==='faucet'){
-      const q=point([item.x,item.y],b);ctx.beginPath();ctx.arc(q.x,q.y,2.1,0,Math.PI*2);ctx.fillStyle='#7d9b95';ctx.fill();
+      const q=point([item.x,item.y],b);ctx.beginPath();ctx.arc(q.x,q.y,2.1,0,Math.PI*2);ctx.fillStyle=planFurnitureFill;ctx.fill();
       line(point([item.x,item.y],b),point([item.x+110,item.y+90],b),color,1.35);return;
     }
-    rect(x0,y0,x1,y1,'#fffdf8');
+    rect(x0,y0,x1,y1,planFurnitureFill);
     if(item.type==='bed'){
       const head=item.side==='N'?y1:item.side==='S'?y0:null;
-      if(head!==null){const pillowY=head+(item.side==='N'?-310:310);rect(x0+100,pillowY-170,item.x-60,pillowY+170,'#f9f7ed',color,.8);rect(item.x+60,pillowY-170,x1-100,pillowY+170,'#f9f7ed',color,.8)}
-      else{const pillowX=item.side==='E'?x1-310:x0+310;rect(pillowX-170,y0+100,pillowX+170,item.y-60,'#f9f7ed',color,.8);rect(pillowX-170,item.y+60,pillowX+170,y1-100,'#f9f7ed',color,.8)}
+      if(head!==null){const pillowY=head+(item.side==='N'?-310:310);rect(x0+100,pillowY-170,item.x-60,pillowY+170,planFurnitureFill,color,.8);rect(item.x+60,pillowY-170,x1-100,pillowY+170,planFurnitureFill,color,.8)}
+      else{const pillowX=item.side==='E'?x1-310:x0+310;rect(pillowX-170,y0+100,pillowX+170,item.y-60,planFurnitureFill,color,.8);rect(pillowX-170,item.y+60,pillowX+170,y1-100,planFurnitureFill,color,.8)}
       line(point(item.side==='N'?[x0,y1]:item.side==='S'?[x0,y0]:item.side==='E'?[x1,y0]:[x0,y0],b),point(item.side==='N'?[x1,y1]:item.side==='S'?[x1,y0]:item.side==='E'?[x1,y1]:[x0,y1],b),color,2);
     }else if(item.type==='sofa'){
       if(item.w>item.d){line(point([x0+100,item.y],b),point([x1-100,item.y],b),color,.8);line(point([item.x,y0+100],b),point([item.x,y1-100],b),color,.8)}
@@ -1794,21 +1814,21 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }else if(item.type==='chair'){
       if(!item.dining){
         const inset=Math.min(item.w,item.d)*.12;
-        rect(x0+inset,y0+inset,x1-inset,y1-inset,'#fffdf8',color,.85);
+        rect(x0+inset,y0+inset,x1-inset,y1-inset,planFurnitureFill,color,.85);
         const back=item.side==='N'?y1:item.side==='S'?y0:null;
         if(back!==null)line(point([x0+inset,back],b),point([x1-inset,back],b),color,1.6);
         else{const side=item.side==='E'?x1:x0;line(point([side,y0+inset],b),point([side,y1-inset],b),color,1.6)}
       }
     }else if(item.type==='table'||item.type==='coffee'){
-      rect(x0+45,y0+45,x1-45,y1-45,'#f5eddb',color,.7);
+      rect(x0+45,y0+45,x1-45,y1-45,planFurnitureFill,color,.7);
     }else if(item.type==='shower'){
-      rect(x0+65,y0+65,x1-65,y1-65,'rgba(230,243,239,.55)',color,.8);
+      rect(x0+65,y0+65,x1-65,y1-65,planFurnitureFill,color,.8);
       const q=point([x1-180,y1-180],b);ctx.beginPath();ctx.arc(q.x,q.y,2.8,0,Math.PI*2);ctx.strokeStyle=color;ctx.stroke();
       const head=point([item.x,y1-125],b),wall=point([item.x,y1-65],b);
       line(wall,head,color,1.2);
-      ctx.beginPath();ctx.arc(head.x,head.y,2.8,0,Math.PI*2);ctx.fillStyle='#fffdf8';ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.arc(head.x,head.y,2.8,0,Math.PI*2);ctx.fillStyle=planFurnitureFill;ctx.fill();ctx.stroke();
     }else if(item.type==='bathtub'){
-      rect(x0+70,y0+70,x1-70,y1-70,'#e2edf0',color,.9);
+      rect(x0+70,y0+70,x1-70,y1-70,planFurnitureFill,color,.9);
       const q=point([x1-165,item.y],b);ctx.beginPath();ctx.arc(q.x,q.y,2.6,0,Math.PI*2);ctx.strokeStyle=color;ctx.stroke();
     }else if(item.type==='counter'||item.type==='basin'){
       const q=point([item.x,item.y],b);ctx.beginPath();ctx.arc(q.x,q.y,Math.min(item.w/8000*b.w,item.d/11500*b.h)*.2,0,7);ctx.strokeStyle=color;ctx.stroke();

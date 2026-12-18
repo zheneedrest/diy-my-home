@@ -340,6 +340,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   init();
 (function(){
   const M=JSON.parse(document.getElementById('new-model-data').textContent), floors=6;
+  const iphoneLayout=/\biPhone\b/.test(navigator.userAgent);
+  document.documentElement.classList.toggle('iphone-layout',iphoneLayout);
   const C={'柱子':['#a8835d','#705d48'],'梁':['#668c70','#42674e'],'楼板':['#ece2c8','#a7a48d'],'分隔墙':['rgba(214,199,167,.90)','#72543e'],'外墙2':['#e8d8bf','#9a8064'],'MESH':['#81998a','#4d6b5b'],'电梯井':['#c8d1c8','#617d70'],'外立面':['#f7f4e9','#687b6a'],'玻璃':['rgba(157,207,223,.66)','#6799a6'],'窗框':['#749b8c','#426d60'],'入户门':['#b67250','#884e39'],'栏杆':['#b7a58b','#806f58'],'遮阳':['#ddb38f','#9c7255'],'坡道':['#d9c79d','#a48d68']};
   const customWallStyle={plan:['#c0866b','#925f49'],model:['rgba(205,162,133,.90)','#93664f']};
   const positions={x0:1000,x1:9000,y0:1000,y1:12500};
@@ -362,7 +364,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function floorParts(f,layer){return M.parts.filter(p=>p.floor===f&&(!layer||p.layer===layer)&&!excluded()[p.id])}
   function region(p){let vs=p.v;return {x0:Math.min(...vs.map(v=>v[0])),x1:Math.max(...vs.map(v=>v[0])),y0:Math.min(...vs.map(v=>v[1])),y1:Math.max(...vs.map(v=>v[1]))}}
   function inZone(p,z){let b=region(p),x=(b.x0+b.x1)/2,y=(b.y0+b.y1)/2;return x>=z.x0&&x<=z.x1&&y>=z.y0&&y<=z.y1}
-  function box(w,h){let rh=Math.min(h*.74,490),rw=rh*8000/11500;if(rw>w*.56){rw=w*.56;rh=rw*11500/8000}return {x:w*.48-rw/2,y:(h-rh)/2,w:rw,h:rh}}
+  function box(w,h){
+    if(iphoneLayout){
+      const portrait=h>w,top=portrait?46:36,bottom=portrait?180:32;
+      const rh=Math.min(Math.max(100,h-top-bottom),(w-(portrait?38:160))*11500/8000,490),rw=rh*8000/11500;
+      return {x:(w-rw)/2,y:top+Math.max(0,(h-top-bottom-rh)/2),w:rw,h:rh};
+    }
+    let rh=Math.min(h*.74,490),rw=rh*8000/11500;if(rw>w*.56){rw=w*.56;rh=rw*11500/8000}return {x:w*.48-rw/2,y:(h-rh)/2,w:rw,h:rh}}
   function point(v,b){return {x:b.x+(v[0]-positions.x0)/8000*b.w,y:b.y+b.h-(v[1]-positions.y0)/11500*b.h}}
   function line(a,b,color,width=1,dash=[]){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
   function poly(v,b,fill,stroke,width=1){ctx.beginPath();v.forEach((q,i)=>{let p=point(q,b);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}}
@@ -2511,7 +2519,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     return pieces;
   }
-  function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*(modelFloorCount<4?.50:.60),h*.75/(Math.max(4,modelFloorCount)*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*.58+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*.58+pan3dY-(starts[fi]+floorModelOffset(fi))/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
+  function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*(modelFloorCount<4?.50:.60),h*.75/(Math.max(4,modelFloorCount)*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*(iphoneLayout&&h>w?.49:.58)+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*(iphoneLayout&&h>w?.49:.58)+pan3dY-(starts[fi]+floorModelOffset(fi))/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
   const meadowSpan=2.8;
   const meadowLow=(1-meadowSpan)/2;
   function meadow(){
@@ -3750,6 +3758,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       [x-cw/2,building.top-ch-gap],[x-cw/2,building.bottom+gap]
     ];
     const obstacles=[building];
+    if(iphoneLayout){
+      for(const id of [plan?'model-plan-actions':'explodeBtn',plan?'planBack':'model-story-picker','hint']){
+        const control=document.getElementById(id)?.getBoundingClientRect();
+        if(control?.width&&control.height)obstacles.push({left:control.left-bounds.left,right:control.right-bounds.left,top:control.top-bounds.top,bottom:control.bottom-bounds.top});
+      }
+    }
     if(plan&&area?.height)obstacles.push({left:area.left-bounds.left,right:area.right-bounds.left,top:areaTop,bottom:area.bottom-bounds.top});
     if(!plan)for(const hit of leaderHits)obstacles.push({left:hit.x,right:hit.x+hit.w,top:hit.y,bottom:hit.y+hit.h});
     const overlap=(left,top,r)=>Math.max(0,Math.min(left+cw,r.right)-Math.max(left,r.left))*
@@ -4237,6 +4251,42 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         .stage.plan-mode #planBack{left:12px}
       }
       @media(prefers-reduced-motion:reduce){.stage #model-function-panel,.stage #model-function-panel.hidden{transition:none}}
+      .iphone-layout{--phone-gutter:10px;--phone-bottom:calc(8px + env(safe-area-inset-bottom, 0px))}
+      .iphone-layout .app{min-height:0}
+      .iphone-layout .top{flex:none;min-height:48px;height:auto;padding:4px max(10px,env(safe-area-inset-right,0px)) 4px max(10px,env(safe-area-inset-left,0px));gap:6px}
+      .iphone-layout .top .brand{min-width:0}
+      .iphone-layout .topright{gap:5px;flex:none}
+      .iphone-layout .topright :is(#resetLayout,#printBtn,#model-save-demo){min-height:36px}
+      .iphone-layout .workspace>.area-card{bottom:var(--phone-bottom);right:var(--phone-gutter);width:min(180px,56%);max-width:none;gap:4px 5px;padding:7px 8px;border-radius:14px}
+      .iphone-layout .area-main{min-width:0;flex-wrap:wrap;gap:1px 3px}
+      .iphone-layout .area-main strong{font-size:20px;line-height:1}
+      .iphone-layout .area-main span{font-size:9px;line-height:1.2}
+      .iphone-layout .floor-tag{padding:3px 4px;font-size:8px}
+      .iphone-layout .floor-tabs{gap:2px}
+      .iphone-layout .floor-tabs button{padding:0;min-height:32px}
+      .iphone-layout .story-select{line-height:1.15}
+      .iphone-layout .stage>#explodeBtn{bottom:124px;width:100px;min-width:100px;height:53px;min-height:53px;border-radius:19px;font-size:14px}
+      .iphone-layout #model-story-picker{left:var(--phone-gutter);bottom:var(--phone-bottom);width:104px}
+      .iphone-layout #model-plan-actions{bottom:124px}
+      .iphone-layout #model-plan-actions>[data-action=add]:not([aria-pressed=true]){height:51px;min-width:104px;font-size:16px}
+      .iphone-layout .stage .stage-hint{bottom:94px;max-width:calc(100% - 20px);font-size:10px;padding:4px 8px}
+      .iphone-layout .stage.plan-mode #planBack{top:8px;left:var(--phone-gutter)}
+      .iphone-layout .workspace>#undoProminent,.iphone-layout .main:has(.stage.plan-mode) .workspace>#undoProminent{left:var(--phone-gutter);top:auto;bottom:var(--phone-bottom);translate:none;width:44px;height:44px;min-width:44px;min-height:44px}
+      .iphone-layout .stage #model-plan-restore{right:var(--phone-gutter);top:9px;translate:none;min-height:44px;padding:6px 9px;font-size:11px}
+      .iphone-layout .stage #model-plan-menu:not(.wall-action){max-height:min(300px,50%);overscroll-behavior:contain}
+      .iphone-layout .stage #model-plan-menu.function-picker{inset:56px var(--phone-gutter) 132px auto;width:76px;padding:5px;gap:4px;max-height:calc(100% - 188px)}
+      .iphone-layout .function-picker h2{font-size:17px}
+      .iphone-layout .stage #model-plan-menu.function-picker button{min-height:48px;gap:2px}
+      .iphone-layout .stage #model-plan-menu.function-picker button svg{width:23px;height:23px}
+      .iphone-layout .edit-guide-card,.iphone-layout #model-edit-guide.plan-guide .edit-guide-card{width:min(190px,calc(100% - 20px));padding:8px 10px;font-size:12px}
+      .iphone-layout .edit-guide-card p{margin:3px 0 6px;font-size:11px}
+      .iphone-layout .edit-guide-card button{min-height:36px}
+      @media(orientation:landscape){
+        .iphone-layout .stage>#explodeBtn,.iphone-layout #model-plan-actions{bottom:32px}
+        .iphone-layout .stage .stage-hint{display:none!important}
+        .iphone-layout .stage #model-plan-menu.function-picker{bottom:12px;max-height:calc(100% - 68px)}
+      }
+      @media print{.iphone-layout #model-story-picker,.iphone-layout .stage .stage-hint{display:none!important}}
       @media print{.stage.plan-mode #planBack,.stage.plan-mode .stage-hint{display:none!important}}
 `;
     document.head.appendChild(style);

@@ -345,7 +345,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   const positions={x0:1000,x1:9000,y0:1000,y1:12500};
   const groundStairWallId='ground-stair-partition';
   const groundRoomDefaults={retail:{title:'出租商业',anchor:[3450,10200]},lobby:{title:'门厅',anchor:[7550,4200]}};
-  const modelFloorOptions={4:[1,2,4,6],5:[1,2,3,4,6],6:[1,2,3,4,5,6]};
+  const modelFloorOptions={2:[1,6],3:[1,2,6],4:[1,2,4,6],5:[1,2,3,4,6],6:[1,2,3,4,5,6]};
   let modelFloorCount=6,modelStoryPicker;
   const visibleModelFloors=()=>modelFloorOptions[modelFloorCount];
   const displayFloor=floor=>visibleModelFloors().indexOf(floor)+1;
@@ -2469,14 +2469,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       ctx.rect(a.x,c.y,c.x-a.x,a.y-c.y);
     }
     ctx.fillStyle='#d7d8d1';ctx.fill();ctx.clip();
-    if(floor>1){
+    const lowerFloor=visibleModelFloors()[displayFloor(floor)-2];
+    if(lowerFloor){
       ctx.globalAlpha=.36;ctx.beginPath();
-      for(const [a,c] of roomPlan(floor-1).edges){const p=point(a,b),q=point(c,b);ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y)}
+      for(const [a,c] of roomPlan(lowerFloor).edges){const p=point(a,b),q=point(c,b);ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y)}
       ctx.strokeStyle='#748779';ctx.lineWidth=1.15;ctx.stroke();
-      for(const p of floorParts(floor-1,'外墙2'))solidFootprint(p,b,'#b9b4a9','#827c71',.8);
-      for(const p of floorParts(floor-1,'分隔墙'))solidFootprint(p,b,'#b4a89a','#807c70',.85);
-      for(const p of floorParts(floor-1,'柱子'))solidFootprint(p,b,'#9ca99c','#69796c',.8);
-      for(const item of fixturesForFloor(floor-1))drawFurniturePlanItem(item,b);
+      for(const p of floorParts(lowerFloor,'外墙2'))solidFootprint(p,b,'#b9b4a9','#827c71',.8);
+      for(const p of floorParts(lowerFloor,'分隔墙'))solidFootprint(p,b,'#b4a89a','#807c70',.85);
+      for(const p of floorParts(lowerFloor,'柱子'))solidFootprint(p,b,'#9ca99c','#69796c',.8);
+      for(const item of fixturesForFloor(lowerFloor))drawFurniturePlanItem(item,b);
     }
     ctx.restore();
   }
@@ -2510,7 +2511,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     return pieces;
   }
-  function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*.60,h*.75/(modelFloorCount*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*.58+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*.58+pan3dY-(starts[fi]+floorModelOffset(fi))/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
+  function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*(modelFloorCount<4?.50:.60),h*.75/(Math.max(4,modelFloorCount)*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*.58+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*.58+pan3dY-(starts[fi]+floorModelOffset(fi))/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
   const meadowSpan=2.8;
   const meadowLow=(1-meadowSpan)/2;
   function meadow(){
@@ -2812,7 +2813,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   const voidRecords=()=>state.modelVoidRecords||(state.modelVoidRecords={});
   function voidLabelPoint(floor,areas){
     const blockers=[];
-    for(const f of [floor,Math.max(1,floor-1)])for(const layer of ['分隔墙','外墙2','柱子','电梯井'])
+    for(const f of [floor,visibleModelFloors()[displayFloor(floor)-2]??floor])for(const layer of ['分隔墙','外墙2','柱子','电梯井'])
       blockers.push(...floorParts(f,layer).map(region));
     const x0=Math.min(...areas.map(a=>a.x0)),x1=Math.max(...areas.map(a=>a.x1));
     const y0=Math.min(...areas.map(a=>a.y0)),y1=Math.max(...areas.map(a=>a.y1));
@@ -3703,8 +3704,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       explodeFinishedAt=performance.now();
       explodedGuideTimer=setTimeout(()=>{explodedGuideReady=true;draw()},800);
     }
-    const explodedGuide=browse&&opened&&explodedGuideReady;
-    const floorGuide=(browse||practice)&&!modelTransition&&view==='plan'&&currentFloor!==4&&!planAction;
+    const explodedGuide=modelFloorCount>=3&&browse&&opened&&explodedGuideReady;
+    const floorGuide=displayFloor(4)>0&&(browse||practice)&&!modelTransition&&view==='plan'&&currentFloor!==4&&!planAction;
     const showBrowse=explodedGuide||floorGuide;
     const showPractice=practice&&!modelTransition&&view==='plan'&&currentFloor===4&&!planAction;
     const practiceFloor=!modelTransition&&view==='plan'&&currentFloor===4&&!editMenu;
@@ -3748,7 +3749,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         showPractice?planControls.querySelector('[data-action="add"]'):
         restoreButtonGuide?document.getElementById('model-plan-restore'):null;
       const stageRect=stage.getBoundingClientRect(),r=target?.getBoundingClientRect();
-      const leader=showBrowse&&view==='3d'&&exploded?leaderHits.find(hit=>hit.floor===2):null;
+      const leader=showBrowse&&view==='3d'&&exploded?leaderHits.find(hit=>displayFloor(hit.floor)===2):null;
       const x=leader?leader.x+leader.w/2:r?.width?r.left+r.width/2-stageRect.left:w/2;
       const y=leader?leader.y+leader.h/2:r?.height?r.top-stageRect.top:h-80;
       const targetBox=leader?{left:leader.x,right:leader.x+leader.w,top:leader.y,bottom:leader.y+leader.h}:
@@ -4007,21 +4008,28 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function installModelStoryPicker(){
     modelStoryPicker=document.createElement('div');
-    modelStoryPicker.id='model-story-picker';modelStoryPicker.setAttribute('role','group');
-    modelStoryPicker.setAttribute('aria-label','选择建筑层数');
-    for(const count of [4,5,6]){
-      const button=document.createElement('button');
-      button.type='button';button.textContent=count;button.setAttribute('aria-label',count+' 层');
-      button.setAttribute('aria-pressed',String(count===modelFloorCount));
-      button.onclick=()=>{
-        if(view!=='3d'||modelTransition||count===modelFloorCount)return;
-        modelFloorCount=count;
-        for(const option of modelStoryPicker.children)option.setAttribute('aria-pressed',String(option===button));
-        renderModelFloors();draw();
-      };
-      modelStoryPicker.appendChild(button);
+    modelStoryPicker.id='model-story-picker';
+    const slider=document.createElement('input');
+    slider.type='range';slider.min='2';slider.max='6';slider.step='1';slider.value=String(modelFloorCount);
+    slider.setAttribute('aria-label','建筑层数');
+    slider.setAttribute('aria-valuetext',modelFloorCount+' 层');
+    const ticks=document.createElement('div');
+    ticks.className='model-story-ticks';ticks.setAttribute('aria-hidden','true');
+    for(let count=2;count<=6;count++){
+      const tick=document.createElement('span');tick.textContent=count;
+      if(count===modelFloorCount)tick.classList.add('active');
+      ticks.appendChild(tick);
     }
-    stage.appendChild(modelStoryPicker);
+    slider.addEventListener('input',()=>{
+      const count=slider.valueAsNumber;
+      if(view!=='3d'||modelTransition){slider.value=String(modelFloorCount);return}
+      if(count===modelFloorCount)return;
+      modelFloorCount=count;
+      slider.setAttribute('aria-valuetext',count+' 层');
+      for(const tick of ticks.children)tick.classList.toggle('active',Number(tick.textContent)===count);
+      renderModelFloors();draw();
+    });
+    modelStoryPicker.append(slider,ticks);stage.appendChild(modelStoryPicker);
   }
   function installPlanControls(){
     editGuide=document.createElement('div');
@@ -4213,12 +4221,18 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const style=document.createElement('style');
     style.textContent="\n      .stage.plan-mode #planBack{display:flex;top:12px;left:18px;width:44px;height:44px;border:1px solid #b8cbb6;background:#fffdf4;color:#285b3f;border-radius:14px;box-shadow:0 4px 14px #344a3326}body:has(.stage.plan-mode) #resetLayout{display:none!important}\n      #model-plan-actions{position:absolute;z-index:8;bottom:46px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px}\n      #model-plan-actions[hidden],#model-plan-menu[hidden]{display:none}\n      #model-plan-actions button{width:61.88px;height:61.88px;padding:0;border:1px solid #ffffffa0;border-radius:50%;color:white;font:700 40.6px/1 system-ui;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 13px #344a3330;transition:transform .22s,width .22s,height .22s,font-size .22s}\n      #model-plan-actions [data-action=\"add\"]{background:#285b3f}\n      #model-plan-actions [data-action=\"remove\"]{background:#a74038}\n      \n      #model-plan-actions[data-action=\"remove\"] [data-action=\"remove\"]{transform:scale(1.10)}\n      \n      #model-plan-menu{position:absolute;z-index:9;bottom:116px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(360px,90%);max-height:50%;overflow:auto;display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-radius:20px;background:#fffdf6f5;border:1px solid #cbd8c7;box-shadow:0 8px 24px #31583b26}\n      #model-plan-menu button{min-height:44px;padding:0 14px;border:1px solid #cbd8c7;border-radius:12px;background:#f1f5eb;color:#285b3f;font:700 14px system-ui;cursor:pointer}\n      @media print{#model-plan-actions,#model-plan-menu,#model-plan-menu-backdrop,#model-function-panel{display:none!important}}";
     style.textContent+=`
-      #model-story-picker{position:absolute;z-index:5;left:18px;bottom:16px;display:flex;gap:8px}
+      #model-story-picker{position:absolute;z-index:5;left:18px;bottom:13px;width:122px;display:grid;justify-items:stretch;color:#77766d}
       #model-story-picker[hidden]{display:none}
-      #model-story-picker button{width:46px;height:46px;border:1px solid #9db59d;border-radius:50%;background:#fffdf4;color:#2e5940;font-size:17px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
-      #model-story-picker button[aria-pressed=true]{background:#285b3f;color:white;border-color:#285b3f;box-shadow:0 4px 11px #254c3336}
-      #model-story-picker button:focus-visible{outline:2px solid #285b3f;outline-offset:3px}
-      @media(max-width:700px){#model-story-picker{left:10px;bottom:12px;gap:5px}#model-story-picker button{width:44px;height:44px}.stage:not(.plan-mode) .stage-hint{bottom:66px}}
+      #model-story-picker input{appearance:none;width:100%;height:44px;margin:0 0 -9px;background:transparent;cursor:pointer;touch-action:pan-y}
+      #model-story-picker input::-webkit-slider-runnable-track{height:3px;border-radius:4px;background:#bbb9ae}
+      #model-story-picker input::-moz-range-track{height:3px;border-radius:4px;background:#bbb9ae}
+      #model-story-picker input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5.5px;border:1px solid #696961;border-radius:50%;background:#77776f}
+      #model-story-picker input::-moz-range-thumb{width:12px;height:12px;border:1px solid #696961;border-radius:50%;background:#77776f}
+      #model-story-picker input:focus-visible{outline:2px solid #77776f;outline-offset:2px;border-radius:6px}
+      .model-story-ticks{display:flex;justify-content:space-between;padding:0 4px;font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;pointer-events:none}
+      .model-story-ticks span{width:6px;text-align:center}
+      .model-story-ticks .active{color:#393932;font-weight:800}
+      @media(max-width:700px){#model-story-picker{left:10px;bottom:9px;width:110px}.stage:not(.plan-mode) .stage-hint{bottom:62px}}
       @media print{#model-story-picker{display:none!important}}
       #model-plan-actions{bottom:57px;gap:18px}
       .stage.plan-mode .stage-hint{display:block!important;bottom:12px;max-width:calc(100% - 24px);width:max-content;white-space:normal;padding:7px 12px;line-height:1.35}

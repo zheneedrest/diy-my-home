@@ -2489,7 +2489,32 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     return pieces;
   }
   function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*.60,h*.75/(storyCount*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*.58+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*.58+pan3dY-(starts[fi]+fi*5000*explodeProgress)/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
-  function meadow(){if(meadowTexture)return meadowTexture;const tex=document.createElement('canvas');tex.width=tex.height=1100;const c=tex.getContext('2d'),pal=['#76a987','#8fbc91','#b0cba0','#c5d7a9','#a8bfa1','#d1c59e','#b7a9bd'];let seed=4109,rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296),lo=-.45,span=1.9;for(let i=0;i<30000;i++){let x=lo+rand()*span,y=lo+rand()*span;if(x>.22&&x<.78&&y>.07&&y<.93)continue;let dx=Math.max(.22-x,0,x-.78),dy=Math.max(.07-y,0,y-.93),distance=Math.hypot(dx,dy);if(rand()>.92*Math.exp(-distance*1.65))continue;let px=(x-lo)/span*tex.width,py=(y-lo)/span*tex.height;c.globalAlpha=.38+rand()*.38;c.fillStyle=pal[Math.floor(rand()*pal.length)];c.beginPath();c.arc(px,py,.8+rand()*1.65,0,Math.PI*2);c.fill();if(rand()<.13){c.globalAlpha=.24;c.strokeStyle='#769e78';c.lineWidth=.8;c.beginPath();c.moveTo(px,py);c.lineTo(px+1.7,py-3.5);c.stroke()}}c.globalAlpha=1;meadowTexture=tex;return tex}
+  function meadow(){
+    if(meadowTexture)return meadowTexture;
+    const tex=document.createElement('canvas');
+    tex.width=tex.height=1100;
+    const c=tex.getContext('2d'),pal=['#76a987','#8fbc91','#b0cba0','#c5d7a9','#a8bfa1','#d1c59e','#b7a9bd'];
+    const footprint=M.parts.filter(part=>part.floor===1&&['楼板','坡道'].includes(part.layer)).flatMap(part=>part.v);
+    const points=footprint.map(v=>norm(v,0));
+    const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0]));
+    const front=Math.min(...points.map(p=>p[1])),back=Math.max(...points.map(p=>p[1]));
+    let seed=4109;
+    const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296),lo=-.45,span=1.9;
+    for(let i=0;i<30000;i++){
+      const x=lo+rand()*span,y=lo+rand()*span;
+      if(x>=left&&x<=right&&y>=front&&y<=back)continue;
+      const distance=Math.hypot(Math.max(left-x,0,x-right),Math.max(front-y,0,y-back));
+      if(rand()>.92*Math.exp(-distance*1.65))continue;
+      const px=(x-lo)/span*tex.width,py=(y-lo)/span*tex.height;
+      c.globalAlpha=.38+rand()*.38;c.fillStyle=pal[Math.floor(rand()*pal.length)];
+      c.beginPath();c.arc(px,py,.8+rand()*1.65,0,Math.PI*2);c.fill();
+      if(rand()<.13){
+        c.globalAlpha=.24;c.strokeStyle='#769e78';c.lineWidth=.8;
+        c.beginPath();c.moveTo(px,py);c.lineTo(px+1.7,py-3.5);c.stroke();
+      }
+    }
+    c.globalAlpha=1;meadowTexture=tex;return tex;
+  }
   function ground(w,h){const tex=meadow(),lo=-.45,hi=1.45,z=-.006,p0=project([lo,lo,z],w,h),px=project([hi,lo,z],w,h),py=project([lo,hi,z],w,h);ctx.save();ctx.globalAlpha=1-(modelTransition?.progress||0);ctx.transform((px.x-p0.x)/tex.width,(px.y-p0.y)/tex.width,(py.x-p0.x)/tex.height,(py.y-p0.y)/tex.height,p0.x,p0.y);ctx.drawImage(tex,0,0);ctx.restore()}
   function norm(v,fi){return [.5+(v[0]-5000)/15000,.5+(v[1]-6750)/15000,(v[2]+fi*5000*explodeProgress)/15000]}
   function cameraDepth(v){let ry=(v[0]-.5)*Math.sin(azimuth)+(v[1]-.5)*Math.cos(azimuth);return -ry*Math.cos(elevation)+v[2]*Math.sin(elevation)}

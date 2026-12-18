@@ -345,6 +345,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   const positions={x0:1000,x1:9000,y0:1000,y1:12500};
   const groundStairWallId='ground-stair-partition';
   const groundRoomDefaults={retail:{title:'出租商业',anchor:[3450,10200]},lobby:{title:'门厅',anchor:[7550,4200]}};
+  const modelFloorOptions={4:[1,2,4,6],5:[1,2,3,4,6],6:[1,2,3,4,5,6]};
+  let modelFloorCount=6,modelStoryPicker;
+  const visibleModelFloors=()=>modelFloorOptions[modelFloorCount];
+  const displayFloor=floor=>visibleModelFloors().indexOf(floor)+1;
+  const modelStoryLabel=()=>modelFloorCount+' 层样板 · 模型结构';
+  function floorModelOffset(fi){
+    const index=displayFloor(fi+1)-1;
+    return starts[index]-starts[fi]+index*5000*explodeProgress;
+  }
   const starts=M.floorStarts, excluded=()=>state.modelExcluded||(state.modelExcluded={}), uses=()=>state.modelUses||(state.modelUses={});
   const zones=[{id:'NW',x0:1200,x1:5300,y0:1200,y1:5000},{id:'NE',x0:5300,x1:8800,y0:1200,y1:5000},{id:'SW',x0:1200,x1:5300,y0:6900,y1:12300},{id:'SE',x0:5300,x1:8800,y0:9500,y1:12300}];
   const labels={kitchen:'厨房',bed:'卧室',living:'客厅',study:'书房',dining:'餐厅',toilet:'厕所',balcony:'阳台',storage:'储物间',void:'挖洞'};
@@ -2501,7 +2510,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     return pieces;
   }
-  function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*.60,h*.75/(storyCount*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*.58+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*.58+pan3dY-(starts[fi]+fi*5000*explodeProgress)/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
+  function project(v,w,h,fi=-1){let dx=v[0]-.5,dy=v[1]-.5,c=Math.cos(azimuth),sn=Math.sin(azimuth),rx=dx*c-dy*sn,ry=dx*sn+dy*c,s=Math.min(w*.60,h*.75/(modelFloorCount*.58+.7))*zoom3d/(1+.72*explodeProgress),x=w*.53+pan3dX+rx*s,y=h*.58+pan3dY+(-ry*Math.sin(elevation)-v[2]*Math.cos(elevation))*s;if(modelTransition&&fi===modelTransition.floor-1){let boxPlan=box(w,h),t=modelTransition.progress,baseY=h*.58+pan3dY-(starts[fi]+floorModelOffset(fi))/15000*Math.cos(elevation)*s,baseX=w*.53+pan3dX,scale=1+.16*t,targetX=boxPlan.x+boxPlan.w/2,targetY=boxPlan.y+boxPlan.h/2;return {x:baseX+(x-baseX)*scale+(targetX-baseX)*t,y:baseY+(y-baseY)*scale+(targetY-baseY)*t}}return {x,y}}
   const meadowSpan=2.8;
   const meadowLow=(1-meadowSpan)/2;
   function meadow(){
@@ -2535,12 +2544,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     c.globalAlpha=1;meadowTexture=tex;return tex;
   }
   function ground(w,h){const tex=meadow(),lo=meadowLow,hi=lo+meadowSpan,z=-.006,p0=project([lo,lo,z],w,h),px=project([hi,lo,z],w,h),py=project([lo,hi,z],w,h);ctx.save();ctx.globalAlpha=1-(modelTransition?.progress||0);ctx.transform((px.x-p0.x)/tex.width,(px.y-p0.y)/tex.width,(py.x-p0.x)/tex.height,(py.y-p0.y)/tex.height,p0.x,p0.y);ctx.drawImage(tex,0,0);ctx.restore()}
-  function norm(v,fi){return [.5+(v[0]-5000)/15000,.5+(v[1]-6750)/15000,(v[2]+fi*5000*explodeProgress)/15000]}
+  function norm(v,fi){return [.5+(v[0]-5000)/15000,.5+(v[1]-6750)/15000,(v[2]+floorModelOffset(fi))/15000]}
   function cameraDepth(v){let ry=(v[0]-.5)*Math.sin(azimuth)+(v[1]-.5)*Math.cos(azimuth);return -ry*Math.cos(elevation)+v[2]*Math.sin(elevation)}
   let depthCanvas=null,depthGL=null,depthProgram=null,depthBuffer=null,depthPosition=-1,depthColor=-1,cached3dFrameKey='';
   function renderModelGL(w,h){
     if(modelTransition)return false;
-    const frameKey=[w,h,storyCount,azimuth,elevation,zoom3d,pan3dX,pan3dY,explodeProgress,
+    const frameKey=[w,h,modelFloorCount,azimuth,elevation,zoom3d,pan3dX,pan3dY,explodeProgress,
       JSON.stringify(excluded()),JSON.stringify(uses()),JSON.stringify(layoutChoices()),
       JSON.stringify(addedFurniture()),JSON.stringify(furnitureOverrides()),JSON.stringify(customPartitions()),JSON.stringify(fixedRoomFurniture())].join('|');
     if(depthCanvas&&depthGL&&!depthGL.isContextLost()&&frameKey===cached3dFrameKey){ctx.drawImage(depthCanvas,0,0,w,h);return true}
@@ -2562,7 +2571,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);gl.useProgram(depthProgram);
       const opaque=[],edges=[],translucent=[],partitionFaces=[],partitionEdges=[];
-      const slabHoles=Array.from({length:storyCount},(_,i)=>voidZonesForFloor(i+1));
+      const slabHoles=new Map(visibleModelFloors().map(floor=>[floor,voidZonesForFloor(floor)]));
       const bias={'外立面':-.0005,'外墙2':-.0006,'MESH':-.00065,'分隔墙':.0003,'玻璃':.0003,'楼板':-.0007,'梁':-.0009,'柱子':-.0012,'窗框':-.0008,'栏杆':-.001,'坡道':0};
       const edgeLayers=new Set(['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','分隔墙','外立面','外墙2']);
       const parseColor=value=>{if(value[0]==='#'){let s=value.slice(1);return [parseInt(s.slice(0,2),16)/255,parseInt(s.slice(2,4),16)/255,parseInt(s.slice(4,6),16)/255,1]}let m=value.match(/[\d.]+/g).map(Number);return [m[0]/255,m[1]/255,m[2]/255,m[3]??1]};
@@ -2570,18 +2579,19 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const customWallColors=customWallStyle.model.map(parseColor);
       const push=(array,raw,fi,color,offset)=>{let v=norm(raw,fi),p=project(v,w,h,fi),z=Math.max(-.96,Math.min(.96,-cameraDepth(v)/3+offset));array.push(p.x*2/w-1,1-p.y*2/h,z,...color)};
       for(const part of M.parts){
-        if(part.floor>storyCount||excluded()[part.id])continue;
+        if(!slabHoles.has(part.floor)||excluded()[part.id])continue;
         const fi=part.floor-1,layer=part.layer,material=part.customPartition?customWallColors:(colors[layer]||colors['外立面']),offset=bias[layer]||0,transparent=material[0][3]<.99;
         for(const f of part.f){let target=layer==='分隔墙'?partitionFaces:transparent?translucent:opaque;
-          const polygons=layer==='楼板'?visibleSlabPolys(f.map(i=>part.v[i]),part.floor,slabHoles[fi]):[f.map(i=>part.v[i])];
+          const polygons=layer==='楼板'?visibleSlabPolys(f.map(i=>part.v[i]),part.floor,slabHoles.get(fi+1)):[f.map(i=>part.v[i])];
           for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++)for(const v of [polygon[0],polygon[j],polygon[j+1]])push(target,v,fi,material[0],offset)
         }
         if(!edgeLayers.has(layer))continue;
         for(const e of part.e||[]){let a=part.v[e[0]],b=part.v[e[1]],length=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(length<(layer==='窗框'?90:layer==='外立面'?300:220))continue;
-          if(layer==='楼板'&&slabHoles[fi].some(h=>h.areas.some(r=>(a[0]+b[0])/2>r.x0&&(a[0]+b[0])/2<r.x1&&(a[1]+b[1])/2>r.y0&&(a[1]+b[1])/2<r.y1)))continue;
+          if(layer==='楼板'&&slabHoles.get(fi+1).some(h=>h.areas.some(r=>(a[0]+b[0])/2>r.x0&&(a[0]+b[0])/2<r.x1&&(a[1]+b[1])/2>r.y0&&(a[1]+b[1])/2<r.y1)))continue;
           let target=layer==='分隔墙'?partitionEdges:edges;push(target,a,fi,material[1],offset-.0005);push(target,b,fi,material[1],offset-.0005)}
       }
-      for(let fi=0;fi<storyCount;fi++)for(const item of fixturesForFloor(fi+1)){
+      for(const floor of visibleModelFloors())for(const item of fixturesForFloor(floor)){
+      const fi=floor-1;
         const frame=furnitureFrame(item);
         const addVertex=(target,v,color)=>push(target,containedFixtureVertex(turnFixtureVertex(v,item,frame)),fi,color,0);
         const fixtureQuad=(target,vertices,_floor,color)=>{
@@ -2693,8 +2703,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
     for(const triangle of [[a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca]])addFacadeTriangles(triangle,fi,material,layer,add);
   }
-  function draw3dModel(w,h){ctx.fillStyle='#f3efdf';ctx.fillRect(0,0,w,h);ground(w,h);leaderHits=[];let usedDepth=renderModelGL(w,h);if(!usedDepth){let faces=[];const priority={'分隔墙':0,'玻璃':1,'窗框':6,'遮阳':2,'外立面':3,'外墙2':3,'MESH':4,'楼板':4,'梁':5,'柱子':7},add=(raw,fi,c,layer='家具')=>{let v=raw.map(q=>norm(layer==='家具'?containedFixtureVertex(q):q,fi)),center=v.reduce((s,q)=>[s[0]+q[0],s[1]+q[1],s[2]+q[2]],[0,0,0]).map(q=>q/v.length);faces.push({v,c,fi,priority:priority[layer]??3,depth:cameraDepth(center),kind:'face'})};const slabHoles=Array.from({length:storyCount},(_,i)=>voidZonesForFloor(i+1));for(const p of M.parts){if(excluded()[p.id])continue;let fi=p.floor-1;if(fi>=storyCount)continue;let c=p.customPartition?customWallStyle.model:(C[p.layer]||C['外立面']);for(const f of p.f){const polygons=p.layer==='楼板'?visibleSlabPolys(f.map(i=>p.v[i]),p.floor,slabHoles[fi]):[f.map(i=>p.v[i])];for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++){const triangle=[polygon[0],polygon[j],polygon[j+1]];if(explodeProgress<.15&&['外立面','外墙2','柱子'].includes(p.layer))addFacadeTriangles(triangle,fi,c,p.layer,add);else add(triangle,fi,c,p.layer)}}for(const e of p.e||[]){if(!['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','外墙2'].includes(p.layer))continue;let a=p.v[e[0]],b=p.v[e[1]];if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<(p.layer==='窗框'?90:220))continue;let v=e.map(i=>norm(p.v[i],fi)),center=v[0].map((q,i)=>(q+v[1][i])/2);faces.push({v,c,fi,priority:priority[p.layer]??3,depth:cameraDepth(center)+.0001,kind:'edge'})}}
-    for(let fi=0;fi<storyCount;fi++)for(const item of fixturesForFloor(fi+1)){
+  function draw3dModel(w,h){ctx.fillStyle='#f3efdf';ctx.fillRect(0,0,w,h);ground(w,h);leaderHits=[];let usedDepth=renderModelGL(w,h);if(!usedDepth){let faces=[];const priority={'分隔墙':0,'玻璃':1,'窗框':6,'遮阳':2,'外立面':3,'外墙2':3,'MESH':4,'楼板':4,'梁':5,'柱子':7},add=(raw,fi,c,layer='家具')=>{let v=raw.map(q=>norm(layer==='家具'?containedFixtureVertex(q):q,fi)),center=v.reduce((s,q)=>[s[0]+q[0],s[1]+q[1],s[2]+q[2]],[0,0,0]).map(q=>q/v.length);faces.push({v,c,fi,priority:priority[layer]??3,depth:cameraDepth(center),kind:'face'})};const slabHoles=new Map(visibleModelFloors().map(floor=>[floor,voidZonesForFloor(floor)]));for(const p of M.parts){if(excluded()[p.id])continue;let fi=p.floor-1;if(!slabHoles.has(p.floor))continue;let c=p.customPartition?customWallStyle.model:(C[p.layer]||C['外立面']);for(const f of p.f){const polygons=p.layer==='楼板'?visibleSlabPolys(f.map(i=>p.v[i]),p.floor,slabHoles.get(fi+1)):[f.map(i=>p.v[i])];for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++){const triangle=[polygon[0],polygon[j],polygon[j+1]];if(explodeProgress<.15&&['外立面','外墙2','柱子'].includes(p.layer))addFacadeTriangles(triangle,fi,c,p.layer,add);else add(triangle,fi,c,p.layer)}}for(const e of p.e||[]){if(!['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','外墙2'].includes(p.layer))continue;let a=p.v[e[0]],b=p.v[e[1]];if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<(p.layer==='窗框'?90:220))continue;let v=e.map(i=>norm(p.v[i],fi)),center=v[0].map((q,i)=>(q+v[1][i])/2);faces.push({v,c,fi,priority:priority[p.layer]??3,depth:cameraDepth(center)+.0001,kind:'edge'})}}
+    for(const floor of visibleModelFloors())for(const item of fixturesForFloor(floor)){
+      const fi=floor-1;
       const frame=furnitureFrame(item);
       const addFixture=(vertices,floor,material)=>add(vertices.map(v=>turnFixtureVertex(v,item,frame)),floor,material);
       let kind=item.type,d=[item.w,item.d,item.h],cx=item.x,cy=item.y,z=starts[fi]+120,ax=cx-d[0]/2,bx=cx+d[0]/2,ay=cy-d[1]/2,by=cy+d[1]/2,top=z+d[2],c=[furnitureColors[kind]||'#eadfc6','#8f8c76'];if(kind==='toilet'){
@@ -2710,7 +2721,19 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     if(kind==='roundTable'){for(const face of roundTableFaces(cx,cy,item.w/2,z,top))addFixture(face,fi,c);continue}
     addFixture([[ax,ay,top],[bx,ay,top],[bx,by,top],[ax,by,top]],fi,c);addFixture([[ax,by,z],[bx,by,z],[bx,by,top],[ax,by,top]],fi,c);addFixture([[bx,ay,z],[bx,by,z],[bx,by,top],[bx,ay,top]],fi,c)}faces.sort((a,b)=>Math.abs(a.depth-b.depth)<.002?a.priority-b.priority:a.depth-b.depth);for(const f of faces){ctx.save();if(modelTransition&&f.fi!==modelTransition.floor-1)ctx.globalAlpha=1-modelTransition.progress*.94;ctx.beginPath();f.v.forEach((v,i)=>{let q=project(v,w,h,f.fi);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});if(f.kind==='edge'){ctx.strokeStyle=f.c[1];ctx.lineWidth=.75;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=f.c[0];ctx.fill()}ctx.restore()}
     }
-    if(explodeProgress>.15){for(let fi=0;fi<storyCount;fi++){if(modelTransition)continue;let q=project(norm([9000,12500,starts[fi]+100],fi),w,h),txt=explodeProgress>.15?'布置我的'+(fi+1)+'F':(fi+1)+'F',x=Math.min(w-155,Math.max(q.x+92,w*.71)),y=q.y;ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(x-5,y);ctx.strokeStyle='#9baa9b';ctx.stroke();ctx.font='600 11px sans-serif';let tw=ctx.measureText(txt).width+18;if(explodeProgress>.15){ctx.fillStyle='#fffdf7';ctx.beginPath();ctx.roundRect(x,y-14,tw,27,12);ctx.fill();ctx.strokeStyle='#b2c5ad';ctx.stroke();ctx.fillStyle='#315b3c';ctx.fillText(txt,x+9,y+4);leaderHits.push({floor:fi+1,x,y:y-14,w:tw,h:27})}else{ctx.fillStyle='#983e36';ctx.fillText(txt,x+5,y+4)}}} }
+    if(explodeProgress<=.15||modelTransition)return;
+    for(const floor of visibleModelFloors()){
+      const fi=floor-1,anchor=project(norm([9000,12500,starts[fi]+100],fi),w,h);
+      const text='布置我的'+displayFloor(floor)+'F';
+      ctx.font='600 11px sans-serif';
+      const width=ctx.measureText(text).width+18;
+      const x=Math.min(w-width-10,Math.max(anchor.x+92,w*.71)),y=anchor.y;
+      ctx.beginPath();ctx.moveTo(anchor.x,y);ctx.lineTo(x-5,y);ctx.strokeStyle='#9baa9b';ctx.stroke();
+      ctx.fillStyle='#fffdf7';ctx.beginPath();ctx.roundRect(x,y-14,width,27,12);ctx.fill();
+      ctx.strokeStyle='#b2c5ad';ctx.stroke();ctx.fillStyle='#315b3c';ctx.fillText(text,x+9,y+4);
+      leaderHits.push({floor,x,y:y-14,w:width,h:27});
+    }
+  }
   function planWorldAt(clientX,clientY){
     if(view!=='plan'||!planBox)return null;
     const rect=canvas.getBoundingClientRect(),sx=clientX-rect.left,sy=clientY-rect.top;
@@ -3707,8 +3730,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const copy=showComplete?['干得不错！现在开始探索你的新家吧。','']:
       showRestore?['2 / 3 · 恢复隔墙',planAction==='restore'?'点平面上的淡红色墙段，把刚才取消的隔墙恢复。':'点右侧「恢复隔墙」，再点平面上的淡红色墙段。']:
       explodedGuide?['1 / 3 · 进入 2F','点「布置我的2F」，查看示范平面。']:
-      floorGuide?['前往 4F','点右下角的「4F」，试着编辑房间布局。']:
-      showPractice?['2 / 3 · 到 4F 试着取消隔墙','点底部绿色「编辑」按钮。']:
+      floorGuide?['前往 '+displayFloor(4)+'F','点右下角的「'+displayFloor(4)+'F」，试着编辑房间布局。']:
+      showPractice?['2 / 3 · 到 '+displayFloor(4)+'F 试着取消隔墙','点底部绿色「编辑」按钮。']:
       walkthroughStep==='wall'?['2 / 3 · 先取消一段隔墙','点隔墙，再点墙边的红色叉号，把相邻空间打开。']:
       ['3 / 3 · 给房间添加功能','点房间里的空地，从右侧选择客厅、卧室等功能。房间已有布置时，先点「换一种功能」。'];
     const title=card.querySelector('strong'),description=card.querySelector('p');
@@ -3721,7 +3744,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     const restoreButtonGuide=showRestore&&planAction==='add';
     if(floorGuide||explodedGuide||showPractice||restoreButtonGuide){
-      const target=floorGuide?document.querySelector('#floorTabs button:nth-child(4)'):
+      const target=floorGuide?document.querySelector('#floorTabs button[data-floor="4"]'):
         showPractice?planControls.querySelector('[data-action="add"]'):
         restoreButtonGuide?document.getElementById('model-plan-restore'):null;
       const stageRect=stage.getBoundingClientRect(),r=target?.getBoundingClientRect();
@@ -3795,8 +3818,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       return [lo,hi];
     });
     const points=[];
-    for(let fi=0;fi<storyCount;fi++){
-      const [lo,hi]=guideModelBounds[fi];
+    for(const floor of visibleModelFloors()){
+      const fi=floor-1,[lo,hi]=guideModelBounds[fi];
       if(!lo.every(Number.isFinite))continue;
       for(const x of [lo[0],hi[0]])for(const y of [lo[1],hi[1]])for(const z of [lo[2],hi[2]])
         points.push(project(norm([x,y,z],fi),w,h,fi));
@@ -3912,7 +3935,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         ctx=printContext;
         selectedFurnitureId=null;selectedDiningSet=null;activeRoom=null;dragRoomId=null;
         drawPlanModel(w,h,{x:(w-width)/2,y:(h-height)/2,w:width,h:height});
-        title.textContent=currentFloor+'F';
+        title.textContent=displayFloor(currentFloor)+'F';
         document.documentElement.classList.add('print-plan-ready');
       }finally{
         ctx=screenContext;
@@ -3961,6 +3984,44 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     menu.addEventListener('click',event=>{
       if(suppressClick){event.preventDefault();event.stopImmediatePropagation()}
     },true);
+  }
+  function renderModelFloors(){
+    const bar=document.getElementById('floorTabs');
+    const visible=visibleModelFloors();
+    if(!visible.includes(currentFloor))currentFloor=visible.find(floor=>floor>currentFloor)||visible.at(-1);
+    state.currentFloor=currentFloor;
+    bar.replaceChildren(...visible.map((floor,index)=>{
+      const button=document.createElement('button');
+      button.type='button';button.textContent=(index+1)+'F';button.dataset.floor=floor;
+      button.classList.toggle('active',floor===currentFloor);
+      button.setAttribute('aria-pressed',String(floor===currentFloor));
+      button.onclick=()=>{
+        if(modelTransition||floor===currentFloor)return;
+        currentFloor=floor;selectedFurnitureId=null;dragRoomId=null;
+        renderModelFloors();setPlanAction('');
+      };
+      return button;
+    }));
+    document.getElementById('floorTag').textContent='第 '+displayFloor(currentFloor)+' 层';
+    document.getElementById('viewLabel').textContent=view==='plan'?'第 '+displayFloor(currentFloor)+' 层 · 平面布置':modelStoryLabel();
+  }
+  function installModelStoryPicker(){
+    modelStoryPicker=document.createElement('div');
+    modelStoryPicker.id='model-story-picker';modelStoryPicker.setAttribute('role','group');
+    modelStoryPicker.setAttribute('aria-label','选择建筑层数');
+    for(const count of [4,5,6]){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=count;button.setAttribute('aria-label',count+' 层');
+      button.setAttribute('aria-pressed',String(count===modelFloorCount));
+      button.onclick=()=>{
+        if(view!=='3d'||modelTransition||count===modelFloorCount)return;
+        modelFloorCount=count;
+        for(const option of modelStoryPicker.children)option.setAttribute('aria-pressed',String(option===button));
+        renderModelFloors();draw();
+      };
+      modelStoryPicker.appendChild(button);
+    }
+    stage.appendChild(modelStoryPicker);
   }
   function installPlanControls(){
     editGuide=document.createElement('div');
@@ -4152,6 +4213,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const style=document.createElement('style');
     style.textContent="\n      .stage.plan-mode #planBack{display:flex;top:12px;left:18px;width:44px;height:44px;border:1px solid #b8cbb6;background:#fffdf4;color:#285b3f;border-radius:14px;box-shadow:0 4px 14px #344a3326}body:has(.stage.plan-mode) #resetLayout{display:none!important}\n      #model-plan-actions{position:absolute;z-index:8;bottom:46px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px}\n      #model-plan-actions[hidden],#model-plan-menu[hidden]{display:none}\n      #model-plan-actions button{width:61.88px;height:61.88px;padding:0;border:1px solid #ffffffa0;border-radius:50%;color:white;font:700 40.6px/1 system-ui;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 13px #344a3330;transition:transform .22s,width .22s,height .22s,font-size .22s}\n      #model-plan-actions [data-action=\"add\"]{background:#285b3f}\n      #model-plan-actions [data-action=\"remove\"]{background:#a74038}\n      \n      #model-plan-actions[data-action=\"remove\"] [data-action=\"remove\"]{transform:scale(1.10)}\n      \n      #model-plan-menu{position:absolute;z-index:9;bottom:116px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(360px,90%);max-height:50%;overflow:auto;display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-radius:20px;background:#fffdf6f5;border:1px solid #cbd8c7;box-shadow:0 8px 24px #31583b26}\n      #model-plan-menu button{min-height:44px;padding:0 14px;border:1px solid #cbd8c7;border-radius:12px;background:#f1f5eb;color:#285b3f;font:700 14px system-ui;cursor:pointer}\n      @media print{#model-plan-actions,#model-plan-menu,#model-plan-menu-backdrop,#model-function-panel{display:none!important}}";
     style.textContent+=`
+      #model-story-picker{position:absolute;z-index:5;left:18px;bottom:16px;display:flex;gap:8px}
+      #model-story-picker[hidden]{display:none}
+      #model-story-picker button{width:46px;height:46px;border:1px solid #9db59d;border-radius:50%;background:#fffdf4;color:#2e5940;font-size:17px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+      #model-story-picker button[aria-pressed=true]{background:#285b3f;color:white;border-color:#285b3f;box-shadow:0 4px 11px #254c3336}
+      #model-story-picker button:focus-visible{outline:2px solid #285b3f;outline-offset:3px}
+      @media(max-width:700px){#model-story-picker{left:10px;bottom:12px;gap:5px}#model-story-picker button{width:44px;height:44px}.stage:not(.plan-mode) .stage-hint{bottom:66px}}
+      @media print{#model-story-picker{display:none!important}}
       #model-plan-actions{bottom:57px;gap:18px}
       .stage.plan-mode .stage-hint{display:block!important;bottom:12px;max-width:calc(100% - 24px);width:max-content;white-space:normal;padding:7px 12px;line-height:1.35}
       .stage #model-function-panel{left:auto;right:16px;top:50%;width:108px;max-height:calc(100% - 172px);padding:8px;transform:translateY(-50%);border-radius:17px;transition:transform .32s ease,opacity .26s ease,visibility 0s}
@@ -4378,7 +4446,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     if(modelTransition)return;
     planAction='';editMenu='';pendingFunction='';menuAnchor=null;selectedFurnitureId=null;
     wallEditMode=false;selected=null;
-    f=Math.max(1,Math.min(storyCount,f));
+    if(!visibleModelFloors().includes(f))return;
     let d=dims(),model,plan;
     if(reverse){
       plan=copyFrame(d.w,d.h);
@@ -4397,7 +4465,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       let k=Math.min(1,(time-start)/duration),ease=k*k*(3-2*k);
       modelTransition.progress=reverse?1-ease:ease;draw();
       if(k<1)requestAnimationFrame(tick);
-      else{modelTransition=null;view=reverse?'3d':'plan';stage.classList.toggle('plan-mode',!reverse);document.getElementById('viewLabel').textContent=reverse?'六层样板 · 模型结构':'第 '+f+' 层 · 平面布置';draw()}
+      else{modelTransition=null;view=reverse?'3d':'plan';stage.classList.toggle('plan-mode',!reverse);document.getElementById('viewLabel').textContent=reverse?modelStoryLabel():'第 '+displayFloor(f)+' 层 · 平面布置';draw()}
     }
     requestAnimationFrame(tick);
   }
@@ -4449,7 +4517,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const [base,top]=[Math.min,Math.max].map(limit=>limit(...adjacent.v.map(vertex=>vertex[2])));
     M.parts.push({...bathWallBox(groundStairWallId,1,x1,y0,base,positions.x1,y1,top),bathVariant:false});
   }
-  function init(){installGroundStairWall();buildBathWallVariants();syncCustomPartitions();migrateDoorBoundaries(state);seedInitialLayout();installWallReset();storyCount=6;state.storyCount=6;zoom3d=2.1;azimuth=Math.PI/4;installTouchZoom();installPlanControls();panel();readDefaultLayout();resetToDefaultLayout();
+  function init(){installGroundStairWall();buildBathWallVariants();syncCustomPartitions();migrateDoorBoundaries(state);seedInitialLayout();installWallReset();storyCount=6;state.storyCount=6;zoom3d=2.1;azimuth=Math.PI/4;installTouchZoom();installPlanControls();installModelStoryPicker();renderFloors=renderModelFloors;panel();readDefaultLayout();resetToDefaultLayout();
     if(!defaultLayout.modelDefaultGeometryVersion){
       defaultLayout=captureDefaultLayout();
       try{if(localStorage.getItem(defaultLayoutKey))localStorage.setItem(defaultLayoutKey,JSON.stringify(defaultLayout))}catch{}
@@ -4458,7 +4526,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     document.getElementById('explodeBtn').onclick=()=>{
       if(!exploded)beginWalkthrough();else stopExplodedGuide();
       setExploded(!exploded);
-    };document.getElementById('buildingSwitch')?.style.setProperty('display','none');document.getElementById('rotateFloat')?.style.setProperty('display','none');drawPlan=drawPlanModel;draw3d=draw3dModel;draw=function(){syncCustomPartitions();let d=dims(),now=view==='plan';if(now&&!wasPlan){planZoom=1;planPanX=0;planPanY=0}wasPlan=now;syncPlanControls(now);let hint=document.querySelector('.stage-hint');if(hint){const copy=now?planHint():'旋转查看结构 · 展开后点楼层进入平面';if(hint.textContent!==copy)hint.textContent=copy}let area=floorAreaFor(currentFloor).toFixed(2),total=Array.from({length:storyCount},(_,i)=>floorAreaFor(i+1)).reduce((sum,area)=>sum+area,0).toFixed(2);document.getElementById('floorArea').textContent=area;document.getElementById('totalArea').textContent=total;ctx.clearRect(0,0,d.w,d.h);if(modelTransition?.model)drawTransitionFrame(d.w,d.h);else now?drawPlanModel(d.w,d.h):draw3dModel(d.w,d.h);syncFurnitureRotateButton(d.w,d.h);if(now)updateWalkthroughFloor();syncEditGuide(d.w,d.h);updateRotateFloat()};enterFloorPlan=f=>runFloorTransition(f);document.getElementById('planBack').onclick=()=>runFloorTransition(currentFloor,true);canvas.style.touchAction='none';enablePlanPanning();installFurnitureInteraction();stage.addEventListener('pointerdown',e=>{if(e.target===canvas&&view==='plan')e.stopPropagation()},true);stage.addEventListener('click',handle,true);document.getElementById('viewLabel').textContent='六层样板 · 模型结构';let a=document.querySelector('.measure b');if(a)a.textContent='约 80㎡';renderFloors();window.__newModelReady=true;draw();defaultFixtures=new Map(floorFixtureCache)}
+    };document.getElementById('buildingSwitch')?.style.setProperty('display','none');document.getElementById('rotateFloat')?.style.setProperty('display','none');drawPlan=drawPlanModel;draw3d=draw3dModel;draw=function(){syncCustomPartitions();let d=dims(),now=view==='plan';if(now&&!wasPlan){planZoom=1;planPanX=0;planPanY=0}wasPlan=now;syncPlanControls(now);modelStoryPicker.hidden=now||!!modelTransition;let hint=document.querySelector('.stage-hint');if(hint){const copy=now?planHint():'旋转查看结构 · 展开后点楼层进入平面';if(hint.textContent!==copy)hint.textContent=copy}let area=floorAreaFor(currentFloor).toFixed(2),total=visibleModelFloors().reduce((sum,floor)=>sum+floorAreaFor(floor),0).toFixed(2);document.getElementById('floorArea').textContent=area;document.getElementById('totalArea').textContent=total;ctx.clearRect(0,0,d.w,d.h);if(modelTransition?.model)drawTransitionFrame(d.w,d.h);else now?drawPlanModel(d.w,d.h):draw3dModel(d.w,d.h);syncFurnitureRotateButton(d.w,d.h);if(now)updateWalkthroughFloor();syncEditGuide(d.w,d.h);updateRotateFloat()};enterFloorPlan=f=>runFloorTransition(f);document.getElementById('planBack').onclick=()=>runFloorTransition(currentFloor,true);canvas.style.touchAction='none';enablePlanPanning();installFurnitureInteraction();stage.addEventListener('pointerdown',e=>{if(e.target===canvas&&view==='plan')e.stopPropagation()},true);stage.addEventListener('click',handle,true);document.getElementById('viewLabel').textContent=modelStoryLabel();let a=document.querySelector('.measure b');if(a)a.textContent='约 80㎡';renderFloors();window.__newModelReady=true;draw();defaultFixtures=new Map(floorFixtureCache)}
   function migrateRoomFunctions(){
     if(state.modelRoomBoundaryVersion>=2)return;
     const moves={'5-R1':'5-R2','5-R2':'5-R6','5-R3':'5-R5','6-R0':'6-R1','6-R3':'6-R5','6-R4':'6-R7'};

@@ -342,6 +342,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   const C={'柱子':['#a8835d','#705d48'],'梁':['#668c70','#42674e'],'楼板':['#ece2c8','#a7a48d'],'分隔墙':['rgba(214,199,167,.90)','#72543e'],'外墙2':['#e8d8bf','#9a8064'],'MESH':['#81998a','#4d6b5b'],'电梯井':['#c8d1c8','#617d70'],'外立面':['#f7f4e9','#687b6a'],'玻璃':['rgba(157,207,223,.66)','#6799a6'],'窗框':['#749b8c','#426d60'],'入户门':['#b67250','#884e39'],'栏杆':['#b7a58b','#806f58'],'遮阳':['#ddb38f','#9c7255'],'坡道':['#d9c79d','#a48d68']};
   const customWallStyle={plan:['#c0866b','#925f49'],model:['rgba(205,162,133,.90)','#93664f']};
   const positions={x0:1000,x1:9000,y0:1000,y1:12500};
+  const groundStairWallId='ground-stair-partition';
+  const groundRoomDefaults={retail:{title:'出租商业',anchor:[3450,10200]},lobby:{title:'门厅',anchor:[7550,4200]}};
   const starts=M.floorStarts, excluded=()=>state.modelExcluded||(state.modelExcluded={}), uses=()=>state.modelUses||(state.modelUses={});
   const zones=[{id:'NW',x0:1200,x1:5300,y0:1200,y1:5000},{id:'NE',x0:5300,x1:8800,y0:1200,y1:5000},{id:'SW',x0:1200,x1:5300,y0:6900,y1:12300},{id:'SE',x0:5300,x1:8800,y0:9500,y1:12300}];
   const labels={kitchen:'厨房',bed:'卧室',living:'客厅',study:'书房',dining:'餐厅',toilet:'厕所',balcony:'阳台',storage:'储物间',void:'挖洞'};
@@ -657,6 +659,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         if(lift)clearRect(Math.round(region(corridorWall).x1),region(divider).y1,
           Math.round(region(jamb).x0),region(lift).y1);
       }
+    }
+    if(floor===1&&planPartitions.some(wall=>wall.id===groundStairWallId)){
+      clearRect(4200,7100,stairFootprint.x0,9400);
     }
     const rooms=[],stack=[];
     function queueRoom(x,y){
@@ -1473,7 +1478,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   const layoutChoices=()=>state.modelLayoutChoices||(state.modelLayoutChoices={});
   const functionKinds=kind=>typeof kind==='string'?kind.split('+').filter(Boolean):[];
-  const functionLabel=kind=>functionKinds(kind).map(k=>labels[k]||k).join('+');
+  const functionLabel=kind=>functionKinds(kind).map(k=>labels[k]||groundRoomDefaults[k]?.title||k).join('+');
   const publicFunctions=new Set(['living','dining','kitchen','bed','study','storage']);
   const roomFunctionCapacity=area=>area>25?3:area>20?2:1;
   function compactFunctionOptions(floor,zone,kind,plan){
@@ -1638,9 +1643,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function seedInitialLayout(){
     if((state.modelLayoutVersion||0)>=3)return;
     state.modelThirdFloorSplitVersion=1;
-    for(let floor=1;floor<=floors;floor++){
+    for(let floor=2;floor<=floors;floor++){
       const rooms=roomPlan(floor).rooms.filter(room=>room.area>=7).sort((a,b)=>b.area-a.area);
-      const kinds=floor===1?['kitchen+dining','bed','study','living']:['living','bed','bed','study','dining'];
+      const kinds=['living','bed','bed','study','dining'];
       rooms.forEach((room,index)=>{const key=floor+'-R'+room.id;if(!uses()[key])uses()[key]=kinds[Math.min(index,kinds.length-1)]});
       if(floor>1)for(const bath of depressedZones){const key=floor+'-'+bath.id;if(!uses()[key])uses()[key]='toilet'}
     }
@@ -2355,7 +2360,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     for(const zone of orderedZones){
       const key=zone.voidKey||floor+'-'+zone.id,kind=uses()[key];
       const room=zone.roomId===undefined?null:plan.rooms[zone.roomId];
-      const at=zone.label||room?.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
+      const at=groundRoomDefaults[kind]?.anchor||zone.label||room?.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
       const area=room?.area??(zone.areas?.length?zone.areas.reduce((sum,a)=>sum+(a.x1-a.x0)*(a.y1-a.y0),0):
         (zone.x1-zone.x0)*(zone.y1-zone.y0))/1e6;
       const title=kind==='void'?'楼板掏空':functionLabel(kind),detail='约 '+area.toFixed(1)+'㎡';
@@ -3563,6 +3568,28 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     layout.modelAlignedDoorBoundaries=true;
   }
+  function applyGroundFloorDefaults(layout){
+    const previous=state;
+    state=layout;
+    try{
+      for(const key of ['modelUses','modelLayoutChoices','modelVoidRecords','modelFixedRoomFurniture','modelFurnitureOverrides']){
+        const records=layout[key]||{};
+        for(const id of Object.keys(records))if(id.startsWith('1-'))delete records[id];
+      }
+      for(const records of [customPartitions(),addedFurniture()]){
+        for(const [id,record] of Object.entries(records))if(record.floor===1)delete records[id];
+      }
+      for(const part of M.parts)if(part.floor===1)delete excluded()[part.id];
+      syncCustomPartitions();
+      for(const [kind,{anchor}] of Object.entries(groundRoomDefaults)){
+        const room=roomAtExact(1,...anchor);
+        if(room)uses()['1-R'+room.id]=kind;
+      }
+    }finally{
+      state=previous;
+      syncCustomPartitions();
+    }
+  }
   function readDefaultLayout(){
     let saved;
     try{saved=JSON.parse(localStorage.getItem(defaultLayoutKey))}catch{}
@@ -3570,6 +3597,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     migrateThirdFloorRoomKeys(defaultLayout);
     const needsMigration=!defaultLayout.modelAlignedDoorBoundaries;
     migrateDoorBoundaries(defaultLayout);
+    applyGroundFloorDefaults(defaultLayout);
     if(needsMigration&&defaultLayout===saved){
       try{localStorage.setItem(defaultLayoutKey,JSON.stringify(defaultLayout))}catch{}
     }
@@ -3597,6 +3625,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     saved.modelLayoutVersion=Math.max(3,saved.modelLayoutVersion||0);
     saved.modelDefaultGeometryVersion=1;
+    applyGroundFloorDefaults(saved);
     return saved;
   }
   function resetToDefaultLayout(){
@@ -3962,7 +3991,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         :removingWall?[['remove','取消隔墙']]
         :editMenu==='void'?[['replaceVoid','换一种功能'],['clear','取消']]
         :editMenu==='replaceVoid'?Object.entries(labels).filter(([kind])=>kind!=='void'&&kind!=='toilet')
-        :editMenu==='placed'?[['layout','换一种摆法'],['replace','换一种功能'],...(canAddRoomFunction(menuAnchor)?[['combine','叠加功能']]:[]),['furniture','定制家具'],['clear','取消功能']]
+        :editMenu==='placed'?[...(groundRoomDefaults[uses()[menuAnchor.key]]?[]:[['layout','换一种摆法']]),['replace','换一种功能'],...(canAddRoomFunction(menuAnchor)?[['combine','叠加功能']]:[]),['furniture','定制家具'],['clear','取消功能']]
         :editMenu==='combine'?Object.entries(labels).filter(([kind])=>publicFunctions.has(kind)&&!functionKinds(uses()[menuAnchor.key]).includes(kind))
         :(editMenu==='replace'||addingFunction)?Object.entries(labels).filter(([kind])=>menuAnchor.room?kind!=='toilet'||!!bathroomZoneForRoom(currentFloor,menuAnchor.room):['toilet','storage','kitchen'].includes(kind))
         :[['furniture','添加家具']];
@@ -4392,7 +4421,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     stage.addEventListener('pointerup',event=>endPan(event),true);
     stage.addEventListener('pointercancel',event=>endPan(event,true),true);
   }
-  function init(){buildBathWallVariants();syncCustomPartitions();migrateDoorBoundaries(state);seedInitialLayout();installWallReset();storyCount=6;state.storyCount=6;zoom3d=2.1;azimuth=Math.PI/4;installTouchZoom();installPlanControls();panel();readDefaultLayout();resetToDefaultLayout();
+  function installGroundStairWall(){
+    const adjacent=M.parts.find(part=>part.id==='wall_941:0:0_4');
+    const {x1,y0,y1}=region(adjacent);
+    const [base,top]=[Math.min,Math.max].map(limit=>limit(...adjacent.v.map(vertex=>vertex[2])));
+    M.parts.push({...bathWallBox(groundStairWallId,1,x1,y0,base,positions.x1,y1,top),bathVariant:false});
+  }
+  function init(){installGroundStairWall();buildBathWallVariants();syncCustomPartitions();migrateDoorBoundaries(state);seedInitialLayout();installWallReset();storyCount=6;state.storyCount=6;zoom3d=2.1;azimuth=Math.PI/4;installTouchZoom();installPlanControls();panel();readDefaultLayout();resetToDefaultLayout();
     if(!defaultLayout.modelDefaultGeometryVersion){
       defaultLayout=captureDefaultLayout();
       try{if(localStorage.getItem(defaultLayoutKey))localStorage.setItem(defaultLayoutKey,JSON.stringify(defaultLayout))}catch{}

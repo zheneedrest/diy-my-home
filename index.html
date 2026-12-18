@@ -646,10 +646,17 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const south=bathSouthBand(floor+'-BATH2');
       if(south)fillRect(rightBath.x0,south.y0-roomStep,rightBath.x1,rightBath.y0+roomStep,1);
     }
-    // Keep the 3F lift approach usable for movement but outside the southeast room.
+    // In 3F, the open lift approach spans the full width to the southeast
+    // bedroom jamb. Exclude it from room selection but keep the walkable grid.
     if(floor===3&&planPartitions.some(wall=>wall.id==='wall_1078:0:2_1')){
-      clearRect(3800,4800,5300,6900);
-      clearRect(3800,3900,4800,4800);
+      const divider=planPartitions.find(wall=>wall.id==='wall_1078:0:2_1');
+      const jamb=planPartitions.find(wall=>wall.id==='wall_1078:0:2_2');
+      const corridorWall=planPartitions.find(wall=>wall.id==='wall_1073:0:2_0');
+      if(jamb&&corridorWall){
+        const lift=floorParts(floor,'电梯井')[0];
+        if(lift)clearRect(Math.round(region(corridorWall).x1),region(divider).y1,
+          Math.round(region(jamb).x0),region(lift).y1);
+      }
     }
     const rooms=[],stack=[];
     function queueRoom(x,y){
@@ -3955,7 +3962,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         :removingWall?[['remove','取消隔墙']]
         :editMenu==='void'?[['replaceVoid','换一种功能'],['clear','取消']]
         :editMenu==='replaceVoid'?Object.entries(labels).filter(([kind])=>kind!=='void'&&kind!=='toilet')
-        :editMenu==='placed'?[['layout','换一种摆法'],['replace','换一种功能'],...(canAddRoomFunction(menuAnchor)?[['combine','叠加功能']]:[]),['furniture','定制家具'],['clear','取消']]
+        :editMenu==='placed'?[['layout','换一种摆法'],['replace','换一种功能'],...(canAddRoomFunction(menuAnchor)?[['combine','叠加功能']]:[]),['furniture','定制家具'],['clear','取消功能']]
         :editMenu==='combine'?Object.entries(labels).filter(([kind])=>publicFunctions.has(kind)&&!functionKinds(uses()[menuAnchor.key]).includes(kind))
         :(editMenu==='replace'||addingFunction)?Object.entries(labels).filter(([kind])=>menuAnchor.room?kind!=='toilet'||!!bathroomZoneForRoom(currentFloor,menuAnchor.room):['toilet','storage','kitchen'].includes(kind))
         :[['furniture','添加家具']];
@@ -4208,7 +4215,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       draw();
       return;
     }
-    const wall=modelWallAt(p,planAction==='restore');
+    const restoring=planAction==='restore';
+    const tolerance=restoring?300:furnitureHit(p.x,p.y)?0:partitionTapTolerance();
+    const wall=modelWallAt(p,restoring,tolerance);
     if(planAction==='restore'&&wall){editWallPart(wall,true);return}
     const visibleWall=wall||(planAction==='restore'?modelWallAt(p,false,0):null);
     if(visibleWall){
@@ -4234,6 +4243,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       Object.entries(bathRemovedSides()).some(([key,sides])=>key.startsWith(currentFloor+'-')&&
         sides.some(side=>!isShaftBathSide(key,side)));
   }
+  function partitionTapTolerance(){
+    return planBox?Math.min(140,6*8000/(planBox.w*planZoom)):0;
+  }
   function modelWallAt(p,hidden,tolerance=hidden?300:0){
     if(!p)return null;
       const candidates=M.parts.filter(part=>{
@@ -4244,22 +4256,33 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         if(bath)return hidden?!!bathRemovedSides()[bath.key]?.includes(bath.side):!excluded()[part.id];
         return !part.bathVariant&&(!hidden||!part.customPartition)&&!!excluded()[part.id]===hidden;
       });
-      const scored=candidates.map(part=>{
+      const edgeDistance=(a,b)=>{
+        const x=b[0]-a[0],y=b[1]-a[1],length=x*x+y*y;
+        const t=length?Math.max(0,Math.min(1,((p.x-a[0])*x+(p.y-a[1])*y)/length)):0;
+        return Math.hypot(p.x-a[0]-t*x,p.y-a[1]-t*y);
+      };
+      const scored=[];
+      for(const part of candidates){
         const r=region(part),dx=Math.max(r.x0-p.x,0,p.x-r.x1),dy=Math.max(r.y0-p.y,0,p.y-r.y1);
-        const distance=Math.hypot(dx,dy),axis=part.wallAxis||((r.x1-r.x0)>(r.y1-r.y0)?'H':'V');
+        let distance=Math.hypot(dx,dy);
+        if(distance>tolerance)continue;
+        if(!hidden){
+          distance=Infinity;
+          for(const [a,b,c] of footprints(part)){
+            const area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+            if(Math.abs(area)<1)continue;
+            const side=(u,v)=>(v[0]-u[0])*(p.y-u[1])-(v[1]-u[1])*(p.x-u[0]);
+            const signs=[side(a,b),side(b,c),side(c,a)];
+            if(signs.every(value=>value>=-1e-4)||signs.every(value=>value<=1e-4)){distance=0;break}
+            if(tolerance)distance=Math.min(distance,edgeDistance(a,b),edgeDistance(b,c),edgeDistance(c,a));
+          }
+        }
+        if(distance>tolerance)continue;
+        const axis=part.wallAxis||((r.x1-r.x0)>(r.y1-r.y0)?'H':'V');
         const centerOffset=axis==='H'?Math.abs(p.y-(r.y0+r.y1)/2):Math.abs(p.x-(r.x0+r.x1)/2);
-        return {part,distance,score:distance*4+centerOffset};
-      }).filter(({part,distance})=>{
-        if(distance>tolerance)return false;
-        if(hidden)return true;
-        return footprints(part).some(([a,b,c])=>{
-          const area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-          if(Math.abs(area)<1)return false;
-          const side=(u,v)=>(v[0]-u[0])*(p.y-u[1])-(v[1]-u[1])*(p.x-u[0]);
-          const signs=[side(a,b),side(b,c),side(c,a)];
-          return signs.every(value=>value>=-1e-4)||signs.every(value=>value<=1e-4);
-        });
-      }).sort((a,b)=>a.score-b.score);
+        scored.push({part,distance,score:distance*4+centerOffset});
+      }
+      scored.sort((a,b)=>hidden?a.score-b.score:a.distance-b.distance||a.score-b.score);
       return scored[0]?.part;
   }
   function editWallPart(part,hidden){

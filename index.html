@@ -851,7 +851,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     balcony:[['roundTable',0,0,650,650,730],['chair',-680,0,...chairSize,470],['chair',680,0,...chairSize,470]]
   };
   const furnitureNames={bed:'床',nightstand:'床头柜',wardrobe:'衣柜',sofa:'沙发 1',sofaTwo:'沙发 2',armchair:'单人沙发',coffee:'茶几',media:'电视柜',desk:'书桌',chair:'椅子',bookcase:'书柜',table:'餐桌',counter:'厨柜',island:'岛台',cabinet:'柜子',fridge:'冰箱',toilet:'坐便器',basin:'洗手盆',faucet:'水龙头',bathVanity:'洗手台',shower:'淋浴',bathtub:'浴缸',lounge:'休闲椅',sideTable:'边几',roundTable:'圆桌',piano:'钢琴',tv:'电视',planter:'植物',cat:'猫'};
-  const furnitureColors={bed:'#e5d4c4',nightstand:'#d7c2a8',wardrobe:'#c0b597',sofa:'#b4cbb7',sofaTwo:'#b4cbb7',armchair:'#b4cbb7',coffee:'#cba98c',media:'#c2b59f',desk:'#b9cbb1',chair:'#d5bf9c',bookcase:'#a8bca2',table:'#dcc7aa',counter:'#c3d5c2',island:'#e8dcc7',cabinet:'#b9c8ae',fridge:'#d7e1d6',toilet:'#f5f5ec',basin:'#f0f4ed',faucet:'#a7b4ac',bathVanity:'#e4d7c2',shower:'#d9e9e6',bathtub:'#e8eee8',lounge:'#d9b897',sideTable:'#e6cfad',roundTable:'#dac4a4',piano:'#866a59',tv:'#485452',planter:'#9eba92',cat:'#d9b797'};
+
   const candidateCache=new Map();
   const doorCache=new Map();
   function doorOpenings(floor){
@@ -2551,8 +2551,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function renderModelGL(w,h){
     if(modelTransition)return false;
     const frameKey=[w,h,modelFloorCount,azimuth,elevation,zoom3d,pan3dX,pan3dY,explodeProgress,
-      JSON.stringify(excluded()),JSON.stringify(uses()),JSON.stringify(layoutChoices()),
-      JSON.stringify(addedFurniture()),JSON.stringify(furnitureOverrides()),JSON.stringify(customPartitions()),JSON.stringify(fixedRoomFurniture())].join('|');
+      JSON.stringify(excluded()),JSON.stringify(voidRecords()),JSON.stringify(customPartitions())].join('|');
     if(depthCanvas&&depthGL&&!depthGL.isContextLost()&&frameKey===cached3dFrameKey){ctx.drawImage(depthCanvas,0,0,w,h);return true}
     try{
       if(!depthGL){
@@ -2591,80 +2590,6 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
           if(layer==='楼板'&&slabHoles.get(fi+1).some(h=>h.areas.some(r=>(a[0]+b[0])/2>r.x0&&(a[0]+b[0])/2<r.x1&&(a[1]+b[1])/2>r.y0&&(a[1]+b[1])/2<r.y1)))continue;
           let target=layer==='分隔墙'?partitionEdges:edges;push(target,a,fi,material[1],offset-.0005);push(target,b,fi,material[1],offset-.0005)}
       }
-      for(const floor of visibleModelFloors())for(const item of fixturesForFloor(floor)){
-      const fi=floor-1;
-        const frame=furnitureFrame(item);
-        const addVertex=(target,v,color)=>push(target,containedFixtureVertex(turnFixtureVertex(v,item,frame)),fi,color,0);
-        const fixtureQuad=(target,vertices,_floor,color)=>{
-          const [a,b,c,d]=vertices;for(const v of [a,b,c,a,c,d])addVertex(target,v,color);
-        };
-        let kind=item.type,d=[item.w,item.d,item.h];
-        let cx=item.x,cy=item.y,z=starts[fi]+120,x0=cx-d[0]/2,x1=cx+d[0]/2,y0=cy-d[1]/2,y1=cy+d[1]/2,z1=z+d[2];
-        if(kind==='toilet'){
-          const ceramic=parseColor('#f6f7ef'),side=parseColor('#d8e1d9'),water=parseColor('#c0d7d8');
-          const quad=(a,b,c,d,color)=>fixtureQuad(opaque,[a,b,c,d],fi,color);
-          const box=(xa,ya,za,xb,yb,zb)=>{
-            quad([xa,ya,zb],[xb,ya,zb],[xb,yb,zb],[xa,yb,zb],ceramic);
-            quad([xa,ya,za],[xb,ya,za],[xb,ya,zb],[xa,ya,zb],side);
-            quad([xb,ya,za],[xb,yb,za],[xb,yb,zb],[xb,ya,zb],side);
-            quad([xa,yb,za],[xb,yb,za],[xb,yb,zb],[xa,yb,zb],ceramic);
-          };
-          box(cx-220,cy-225,z,cx+220,cy+185,z+380);
-          box(cx-310,cy+225,z+230,cx+310,cy+420,z+710);
-          for(let i=0;i<16;i++){
-            let a=i*Math.PI/8,b=(i+1)*Math.PI/8;
-            const outer=t=>[cx+305*Math.cos(t),cy-80+325*Math.sin(t),z+405];
-            const inner=t=>[cx+180*Math.cos(t),cy-80+205*Math.sin(t),z+408];
-            quad(outer(a),outer(b),inner(b),inner(a),ceramic);
-            for(const v of [[cx,cy-80,z+402],inner(a),inner(b)])addVertex(opaque,v,water);
-          }
-          continue;
-        }
-        if(kind==='faucet'){
-          const metal=parseColor('#8c9f9a');
-          fixtureQuad(opaque,[[cx-22,cy-22,z+840],[cx+22,cy-22,z+840],[cx+22,cy-22,z+1070],[cx-22,cy-22,z+1070]],fi,metal);
-          fixtureQuad(opaque,[[cx-20,cy-25,z+1060],[cx+145,cy-25,z+1060],[cx+145,cy+25,z+1060],[cx-20,cy+25,z+1060]],fi,metal);
-          continue;
-        }
-        if(kind==='shower'){
-          const tray=parseColor('#dce9e3'),glass=parseColor('rgba(154,203,205,.36)'),frame=parseColor('#789b96');
-          fixtureQuad(opaque,[[x0,y0,z+75],[x1,y0,z+75],[x1,y1,z+75],[x0,y1,z+75]],fi,tray);
-          fixtureQuad(translucent,[[x0,y0,z+75],[x1,y0,z+75],[x1,y0,z+1900],[x0,y0,z+1900]],fi,glass);
-          fixtureQuad(translucent,[[x1,y0,z+75],[x1,y1,z+75],[x1,y1,z+1900],[x1,y0,z+1900]],fi,glass);
-          fixtureQuad(opaque,[[x0,y0,z+1880],[x1,y0,z+1880],[x1,y0,z+1910],[x0,y0,z+1910]],fi,frame);
-          const headY=y1-125;
-          fixtureQuad(opaque,[[cx-15,headY,z+1920],[cx+15,headY,z+1920],[cx+15,y1-65,z+1920],[cx-15,y1-65,z+1920]],fi,frame);
-          fixtureQuad(opaque,[[cx-55,headY-45,z+1918],[cx+55,headY-45,z+1918],[cx+55,headY+45,z+1918],[cx-55,headY+45,z+1918]],fi,frame);
-          continue;
-        }
-        if(kind==='bathtub'){
-          const ceramic=parseColor('#e8eee8'),inner=parseColor('#c9e1df'),side=parseColor('#c9d7d0'),rim=85;
-          fixtureQuad(opaque,[[x0,y0,z+500],[x1,y0,z+500],[x1,y0+rim,z+500],[x0,y0+rim,z+500]],fi,ceramic);
-          fixtureQuad(opaque,[[x0,y1-rim,z+500],[x1,y1-rim,z+500],[x1,y1,z+500],[x0,y1,z+500]],fi,ceramic);
-          fixtureQuad(opaque,[[x0,y0+rim,z+500],[x0+rim,y0+rim,z+500],[x0+rim,y1-rim,z+500],[x0,y1-rim,z+500]],fi,ceramic);
-          fixtureQuad(opaque,[[x1-rim,y0+rim,z+500],[x1,y0+rim,z+500],[x1,y1-rim,z+500],[x1-rim,y1-rim,z+500]],fi,ceramic);
-          fixtureQuad(opaque,[[x0+rim,y0+rim,z+390],[x1-rim,y0+rim,z+390],[x1-rim,y1-rim,z+390],[x0+rim,y1-rim,z+390]],fi,inner);
-          fixtureQuad(opaque,[[x0,y1,z],[x1,y1,z],[x1,y1,z+500],[x0,y1,z+500]],fi,side);
-          fixtureQuad(opaque,[[x1,y0,z],[x1,y1,z],[x1,y1,z+500],[x1,y0,z+500]],fi,side);
-          continue;
-        }
-        let color=parseColor(furnitureColors[kind]||'#eadfc6');
-        if(kind==='roundTable'){
-          for(const face of roundTableFaces(cx,cy,item.w/2,z,z1))fixtureQuad(opaque,face,fi,color);
-          continue;
-        }
-        let triangles=[[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1]],[[x0,y0,z1],[x1,y1,z1],[x0,y1,z1]],[[x0,y1,z],[x1,y1,z],[x1,y1,z1]],[[x0,y1,z],[x1,y1,z1],[x0,y1,z1]],[[x1,y0,z],[x1,y1,z],[x1,y1,z1]],[[x1,y0,z],[x1,y1,z1],[x1,y0,z1]]];
-        for(const triangle of triangles)for(const vertex of triangle)addVertex(opaque,vertex,color);
-        if(kind==='bookcase'){
-          const alongX=item.w>=item.d,length=alongX?item.w:item.d,count=Math.max(5,Math.floor(length/145));
-          const tones=['#e8d1ae','#a7bd9f','#caa98b','#e2dec2'].map(parseColor);
-          for(const shelf of [370,890,1410])for(let j=0;j<count;j++){
-            const p=(j+.15)*length/count,q=Math.min(length-35,p+length/count*.67),height=180+(j*37+shelf)%115;
-            if(alongX)fixtureQuad(opaque,[[x0+p,y0-3,z+shelf],[x0+q,y0-3,z+shelf],[x0+q,y0-3,z+shelf+height],[x0+p,y0-3,z+shelf+height]],fi,tones[(j+Math.round(shelf/500))%tones.length]);
-            else fixtureQuad(opaque,[[x0-3,y0+p,z+shelf],[x0-3,y0+q,z+shelf],[x0-3,y0+q,z+shelf+height],[x0-3,y0+p,z+shelf+height]],fi,tones[(j+Math.round(shelf/500))%tones.length]);
-          }
-        }
-      }
       const batch=(vertices,mode)=>{if(!vertices.length)return;gl.bindBuffer(gl.ARRAY_BUFFER,depthBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(depthPosition);gl.enableVertexAttribArray(depthColor);gl.vertexAttribPointer(depthPosition,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(depthColor,4,gl.FLOAT,false,28,12);gl.drawArrays(mode,0,vertices.length/7)};
       gl.disable(gl.BLEND);gl.depthMask(true);batch(opaque,gl.TRIANGLES);
       gl.colorMask(false,false,false,false);gl.depthMask(true);batch(partitionFaces,gl.TRIANGLES);
@@ -2677,25 +2602,6 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       return true;
     }catch(error){cached3dFrameKey='';console.warn('Depth renderer unavailable; using canvas fallback',error);return false}
   }
-  function roundTableFaces(x,y,r,bottom,top){
-    const ring=(j,z,rad=r)=>[x+rad*Math.cos(j*Math.PI/12),y+rad*Math.sin(j*Math.PI/12),z];
-    const faces=[];
-    for(let j=0;j<24;j++){
-      faces.push([[x,y,top],ring(j,top),ring(j+1,top),[x,y,top]]);
-      faces.push([ring(j,top-45),ring(j+1,top-45),ring(j+1,top),ring(j,top)]);
-      faces.push([ring(j,bottom,36),ring(j+1,bottom,36),ring(j+1,top-45,36),ring(j,top-45,36)]);
-    }
-    return faces;
-  }
-  function turnFixtureVertex(vertex,item,frame){
-    const [x,y,z]=vertex,dx=x-item.x,dy=y-item.y;
-    return [item.x+dx*frame.c-dy*frame.s,item.y+dx*frame.s+dy*frame.c,z];
-  }
-  function containedFixtureVertex(v){
-    if(explodeProgress>=.15)return v;
-    const inset=(axis,low,high)=>Math.max(low+201,Math.min(high-201,axis));
-    return [inset(v[0],positions.x0,positions.x1),inset(v[1],positions.y0,positions.y1),v[2]];
-  }
   function addFacadeTriangles(vertices,fi,material,layer,add){
     const [a,b,c]=vertices;
     const longest=Math.max(...vertices.map((p,i)=>Math.hypot(...p.map((v,k)=>v-vertices[(i+1)%3][k]))));
@@ -2704,23 +2610,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
     for(const triangle of [[a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca]])addFacadeTriangles(triangle,fi,material,layer,add);
   }
-  function draw3dModel(w,h){ctx.fillStyle='#f3efdf';ctx.fillRect(0,0,w,h);ground(w,h);leaderHits=[];let usedDepth=renderModelGL(w,h);if(!usedDepth){let faces=[];const priority={'分隔墙':0,'玻璃':1,'窗框':6,'遮阳':2,'外立面':3,'外墙2':3,'MESH':4,'楼板':4,'梁':5,'柱子':7},add=(raw,fi,c,layer='家具')=>{let v=raw.map(q=>norm(layer==='家具'?containedFixtureVertex(q):q,fi)),center=v.reduce((s,q)=>[s[0]+q[0],s[1]+q[1],s[2]+q[2]],[0,0,0]).map(q=>q/v.length);faces.push({v,c,fi,priority:priority[layer]??3,depth:cameraDepth(center),kind:'face'})};const slabHoles=new Map(visibleModelFloors().map(floor=>[floor,voidZonesForFloor(floor)]));for(const p of M.parts){if(excluded()[p.id])continue;let fi=p.floor-1;if(!slabHoles.has(p.floor))continue;let c=p.customPartition?customWallStyle.model:(C[p.layer]||C['外立面']);for(const f of p.f){const polygons=p.layer==='楼板'?visibleSlabPolys(f.map(i=>p.v[i]),p.floor,slabHoles.get(fi+1)):[f.map(i=>p.v[i])];for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++){const triangle=[polygon[0],polygon[j],polygon[j+1]];if(explodeProgress<.15&&['外立面','外墙2','柱子'].includes(p.layer))addFacadeTriangles(triangle,fi,c,p.layer,add);else add(triangle,fi,c,p.layer)}}for(const e of p.e||[]){if(!['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','外墙2'].includes(p.layer))continue;let a=p.v[e[0]],b=p.v[e[1]];if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<(p.layer==='窗框'?90:220))continue;let v=e.map(i=>norm(p.v[i],fi)),center=v[0].map((q,i)=>(q+v[1][i])/2);faces.push({v,c,fi,priority:priority[p.layer]??3,depth:cameraDepth(center)+.0001,kind:'edge'})}}
-    for(const floor of visibleModelFloors())for(const item of fixturesForFloor(floor)){
-      const fi=floor-1;
-      const frame=furnitureFrame(item);
-      const addFixture=(vertices,floor,material)=>add(vertices.map(v=>turnFixtureVertex(v,item,frame)),floor,material);
-      let kind=item.type,d=[item.w,item.d,item.h],cx=item.x,cy=item.y,z=starts[fi]+120,ax=cx-d[0]/2,bx=cx+d[0]/2,ay=cy-d[1]/2,by=cy+d[1]/2,top=z+d[2],c=[furnitureColors[kind]||'#eadfc6','#8f8c76'];if(kind==='toilet'){
-      const ceramic=['#f6f7ef','#9baea4'],shade=['#d8e1d9','#8ba096'];
-      addFixture([[cx-310,cy+225,z+710],[cx+310,cy+225,z+710],[cx+310,cy+420,z+710],[cx-310,cy+420,z+710]],fi,ceramic);
-      addFixture([[cx-310,cy+420,z+230],[cx+310,cy+420,z+230],[cx+310,cy+420,z+710],[cx-310,cy+420,z+710]],fi,shade);
-      const rim=[];for(let i=0;i<16;i++){let a=i*Math.PI/8;rim.push([cx+305*Math.cos(a),cy-80+325*Math.sin(a),z+405])}
-      addFixture(rim,fi,ceramic);addFixture([[cx-220,cy-225,z],[cx+220,cy-225,z],[cx+220,cy-225,z+380],[cx-220,cy-225,z+380]],fi,shade);
-      continue;
-    }if(kind==='faucet'){addFixture([[cx-20,cy,z+850],[cx+20,cy,z+850],[cx+20,cy,z+1070],[cx-20,cy,z+1070]],fi,['#8c9f9a','#69817b']);continue}
-    if(kind==='shower'){addFixture([[ax,ay,z+70],[bx,ay,z+70],[bx,by,z+70],[ax,by,z+70]],fi,['#dce9e3','#8daea6']);addFixture([[ax,ay,z+70],[bx,ay,z+70],[bx,ay,z+1900],[ax,ay,z+1900]],fi,['rgba(154,203,205,.36)','#789b96']);continue}
-    if(kind==='bathtub'){addFixture([[ax,ay,z+500],[bx,ay,z+500],[bx,by,z+500],[ax,by,z+500]],fi,['#e8eee8','#a9bcb2']);addFixture([[ax+85,ay+85,z+505],[bx-85,ay+85,z+505],[bx-85,by-85,z+505],[ax+85,by-85,z+505]],fi,['#c9e1df','#97bdbd']);continue}
-    if(kind==='roundTable'){for(const face of roundTableFaces(cx,cy,item.w/2,z,top))addFixture(face,fi,c);continue}
-    addFixture([[ax,ay,top],[bx,ay,top],[bx,by,top],[ax,by,top]],fi,c);addFixture([[ax,by,z],[bx,by,z],[bx,by,top],[ax,by,top]],fi,c);addFixture([[bx,ay,z],[bx,by,z],[bx,by,top],[bx,ay,top]],fi,c)}faces.sort((a,b)=>Math.abs(a.depth-b.depth)<.002?a.priority-b.priority:a.depth-b.depth);for(const f of faces){ctx.save();if(modelTransition&&f.fi!==modelTransition.floor-1)ctx.globalAlpha=1-modelTransition.progress*.94;ctx.beginPath();f.v.forEach((v,i)=>{let q=project(v,w,h,f.fi);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});if(f.kind==='edge'){ctx.strokeStyle=f.c[1];ctx.lineWidth=.75;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=f.c[0];ctx.fill()}ctx.restore()}
+  function draw3dModel(w,h){ctx.fillStyle='#f3efdf';ctx.fillRect(0,0,w,h);ground(w,h);leaderHits=[];let usedDepth=renderModelGL(w,h);if(!usedDepth){let faces=[];const priority={'分隔墙':0,'玻璃':1,'窗框':6,'遮阳':2,'外立面':3,'外墙2':3,'MESH':4,'楼板':4,'梁':5,'柱子':7},add=(raw,fi,c,layer)=>{let v=raw.map(q=>norm(q,fi)),center=v.reduce((s,q)=>[s[0]+q[0],s[1]+q[1],s[2]+q[2]],[0,0,0]).map(q=>q/v.length);faces.push({v,c,fi,priority:priority[layer]??3,depth:cameraDepth(center),kind:'face'})};const slabHoles=new Map(visibleModelFloors().map(floor=>[floor,voidZonesForFloor(floor)]));for(const p of M.parts){if(excluded()[p.id])continue;let fi=p.floor-1;if(!slabHoles.has(p.floor))continue;let c=p.customPartition?customWallStyle.model:(C[p.layer]||C['外立面']);for(const f of p.f){const polygons=p.layer==='楼板'?visibleSlabPolys(f.map(i=>p.v[i]),p.floor,slabHoles.get(fi+1)):[f.map(i=>p.v[i])];for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++){const triangle=[polygon[0],polygon[j],polygon[j+1]];if(explodeProgress<.15&&['外立面','外墙2','柱子'].includes(p.layer))addFacadeTriangles(triangle,fi,c,p.layer,add);else add(triangle,fi,c,p.layer)}}for(const e of p.e||[]){if(!['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','外墙2'].includes(p.layer))continue;let a=p.v[e[0]],b=p.v[e[1]];if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<(p.layer==='窗框'?90:220))continue;let v=e.map(i=>norm(p.v[i],fi)),center=v[0].map((q,i)=>(q+v[1][i])/2);faces.push({v,c,fi,priority:priority[p.layer]??3,depth:cameraDepth(center)+.0001,kind:'edge'})}}
+    faces.sort((a,b)=>Math.abs(a.depth-b.depth)<.002?a.priority-b.priority:a.depth-b.depth);for(const f of faces){ctx.save();if(modelTransition&&f.fi!==modelTransition.floor-1)ctx.globalAlpha=1-modelTransition.progress*.94;ctx.beginPath();f.v.forEach((v,i)=>{let q=project(v,w,h,f.fi);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});if(f.kind==='edge'){ctx.strokeStyle=f.c[1];ctx.lineWidth=.75;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=f.c[0];ctx.fill()}ctx.restore()}
     }
     if(explodeProgress<=.15||modelTransition)return;
     for(const floor of visibleModelFloors()){

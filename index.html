@@ -3915,6 +3915,10 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     slider.type='range';slider.min='2';slider.max='6';slider.step='1';slider.value=String(modelFloorCount);
     slider.setAttribute('aria-label','建筑层数');
     slider.setAttribute('aria-valuetext',modelFloorCount+' 层');
+    const thumb=document.createElement('span');
+    thumb.className='model-story-thumb';thumb.setAttribute('aria-hidden','true');
+    const positionThumb=count=>{thumb.style.left=(count-2)*25+'%'};
+    positionThumb(modelFloorCount);
     const ticks=document.createElement('div');
     ticks.className='model-story-ticks';ticks.setAttribute('aria-hidden','true');
     for(let count=2;count<=6;count++){
@@ -3927,11 +3931,18 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       if(view!=='3d'||modelTransition){slider.value=String(modelFloorCount);return}
       if(count===modelFloorCount)return;
       modelFloorCount=count;
+      positionThumb(count);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        for(const animation of thumb.getAnimations())animation.cancel();
+        thumb.animate([{scale:'.94'},{scale:'1.08',offset:.52},{scale:'1'}],{duration:170,easing:'ease-out'});
+      }
       slider.setAttribute('aria-valuetext',count+' 层');
       for(const tick of ticks.children)tick.classList.toggle('active',Number(tick.textContent)===count);
       renderModelFloors();draw();
     });
-    modelStoryPicker.append(slider,ticks);stage.appendChild(modelStoryPicker);
+    const thumbTrack=document.createElement('div');
+    thumbTrack.className='model-story-thumb-track';thumbTrack.appendChild(thumb);
+    modelStoryPicker.append(slider,thumbTrack,ticks);stage.appendChild(modelStoryPicker);
   }
   function installPlanControls(){
     editGuide=document.createElement('div');
@@ -4128,9 +4139,11 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #model-story-picker input{appearance:none;width:100%;height:44px;margin:0 0 -9px;background:transparent;cursor:pointer;touch-action:pan-y}
       #model-story-picker input::-webkit-slider-runnable-track{height:1px;border-radius:4px;background:#8c8a8066}
       #model-story-picker input::-moz-range-track{height:1px;border-radius:4px;background:#8c8a8066}
-      #model-story-picker input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-6.5px;border:0;border-radius:50%;background:rgba(103,102,94,.55)}
-      #model-story-picker input::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:rgba(103,102,94,.55)}
+      #model-story-picker input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-6.5px;border:0;border-radius:50%;background:transparent}
+      #model-story-picker input::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:transparent}
       #model-story-picker input:focus-visible{outline:2px solid #77776f;outline-offset:2px;border-radius:6px}
+      .model-story-thumb-track{position:absolute;top:22px;left:7px;right:7px;pointer-events:none}
+      .model-story-thumb{position:absolute;width:14px;height:14px;border-radius:50%;background:#85847b;translate:-50% -50%}
       .model-story-ticks{display:flex;justify-content:space-between;padding:0 4px;font-size:11px;line-height:14px;font-variant-numeric:tabular-nums;pointer-events:none}
       .model-story-ticks span{width:6px;text-align:center}
       .model-story-ticks .active{color:#393932;font-weight:800}

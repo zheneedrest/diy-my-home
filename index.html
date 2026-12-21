@@ -1052,6 +1052,30 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     return specs.map(([type,x,w,d,h,extra])=>({type,x:zone.x0+(zone.x1-zone.x0)*x,
       y:zone.y1-d/2-25,w,d,h,side:'N',zoneId:zone.id,savedGeometry:true,...extra}));
   }
+  function rightBathFixtures(zone){
+    const {x0,x1,y0,y1}=zone;
+    return [
+      {type:'shower',x:x0+145,y:y1-340,w:290,d:290,h:1950,side:'W',wallMounted:true},
+      {type:'toilet',x:x1-325,y:y0+930,w:620,d:430,h:710,side:'E',cadRotation:180},
+      {type:'basin',x:x1-210,y:y0+310,w:400,d:600,h:850,side:'E',cadRotation:270}
+    ].map(item=>({...item,zoneId:zone.id,savedGeometry:true}));
+  }
+  function refreshRightBathDefaults(layout){
+    if(layout.modelRightBathVersion)return false;
+    const zone=depressedZones.find(b=>b.id==='BATH2');
+    if(!zone)return false;
+    const fixed=layout.modelFixedRoomFurniture??={},assigned=layout.modelUses??={};
+    for(let floor=2;floor<=floors;floor++){
+      const key=floor+'-BATH2';
+      if((assigned[key]&&assigned[key]!=='toilet')||layout.modelBathRemovedSides?.[key]?.length||
+        (layout.modelBathDoorSides?.[key]||'S')!=='S')continue;
+      assigned[key]='toilet';
+      fixed[key]=rightBathFixtures(zone).map(item=>({...item,id:key+'@right-'+item.type}));
+      for(const id of Object.keys(layout.modelFurnitureOverrides||{}))if(id.startsWith(key+'@'))delete layout.modelFurnitureOverrides[id];
+    }
+    layout.modelRightBathVersion=1;
+    return true;
+  }
   function refreshEastBathDefaults(layout){
     if(layout.modelEastBathDefaultsVersion)return false;
     const bath=depressedZones.find(zone=>zone.id==='BATH1');
@@ -1070,6 +1094,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function bathroomCandidates(floor,zone,plan){
     if(M.dwgBathTemplates){
       const openingSide=currentBathDoor(floor+'-'+zone.id);
+      if(zone.id==='BATH2'&&openingSide==='S')return [{items:rightBathFixtures(zone),side:'S',variant:'shower',score:100}];
       if(openingSide!=='S'){
         const wide=zone.id==='BATH1',x0=zone.x0,y0=zone.y0;
         if(wide&&openingSide==='E')return [{items:eastBathFixtures(zone),side:'E',variant:'shower',score:100}];
@@ -2193,18 +2218,53 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const p=point([x,y],planBox);
       return {x:w/2+planPanX+(p.x-w/2)*planZoom,y:h/2+planPanY+(p.y-h/2)*planZoom};
     };
-    const {halfX,halfY}=furnitureFrame(item);
-    const tl=screen([item.x-halfX,item.y+halfY]),br=screen([item.x+halfX,item.y-halfY]);
-    if(br.x<0||tl.x>w||br.y<0||tl.y>h)return;
-    const offset=26;
-    const candidates=[[br.x+offset,tl.y-offset],[tl.x-offset,tl.y-offset],
-      [br.x+offset,br.y+offset],[tl.x-offset,br.y+offset]];
-    const [x,y]=candidates.find(([x,y])=>x>=24&&x<=w-24&&y>=24&&y<=h-74)||candidates[0];
-    const left=Math.max(24,Math.min(w-24,x)),top=Math.max(24,Math.min(h-74,y));
-    furnitureRotateButton.style.left=furnitureDeleteButton.style.left=left+'px';
-    furnitureRotateButton.style.top=top+'px';furnitureDeleteButton.style.top=top+50+'px';
-    if(!furnitureTurnPress?.moved&&!furniturePress?.moved)showSize(item,left,top,tl,br,w,h);
-    furnitureRotateButton.hidden=false;furnitureDeleteButton.hidden=!!furnitureTurnPress?.moved;
+    const members=furnitureGroup(item);
+    const bounds=f=>{
+      const {halfX,halfY}=furnitureFrame(f);
+      const a=screen([f.x-halfX,f.y+halfY]),b=screen([f.x+halfX,f.y-halfY]);
+      return {l:a.x,t:a.y,r:b.x,b:b.y};
+    };
+    const boxes=members.map(bounds);
+    const l=Math.min(...boxes.map(q=>q.l)),r=Math.max(...boxes.map(q=>q.r));
+    const t=Math.min(...boxes.map(q=>q.t)),bottom=Math.max(...boxes.map(q=>q.b));
+    if(r<0||l>w||bottom<0||t>h||furniturePress?.moved)return;
+    if(furnitureTurnPress?.moved){furnitureRotateButton.hidden=false;return}
+    showSize(item);
+    const width=sizeBadge.offsetWidth;
+    const other=fixturesForFloor(currentFloor).filter(f=>!members.includes(f)).map(bounds);
+    const stageRect=stage.getBoundingClientRect();
+    const controls=Array.from(document.querySelectorAll('.area-card,#undoProminent,#model-plan-actions,#model-plan-restore,#planBack,#model-save-demo,#model-edit-guide button')).map(el=>el.getBoundingClientRect())
+      .filter(q=>q.width&&q.height).map(q=>({l:q.left-stageRect.left,t:q.top-stageRect.top,r:q.right-stageRect.left,b:q.bottom-stageRect.top}));
+    const pos=chooseToolPosition(w,h,width,{l,r,t,b:bottom},other,controls);
+    for(const [button,dx,dy] of [[sizeBadge,0,0],[furnitureRotateButton,pos.rx,pos.ry],[furnitureDeleteButton,pos.dx,pos.dy]]){
+      button.style.left=pos.x+dx+'px';button.style.top=pos.y+dy+'px';button.hidden=false;
+    }
+  }
+  function chooseToolPosition(w,h,width,group,others,controls){
+    const {l,r,t,b}=group,gap=10,margin=6;
+    const cx=(Math.max(0,l)+Math.min(w,r))/2,cy=(Math.max(0,t)+Math.min(h,b))/2;
+    const overlap=(a,q)=>Math.max(0,Math.min(a.r,q.r+4)-Math.max(a.l,q.l-4))*Math.max(0,Math.min(a.b,q.b+4)-Math.max(a.t,q.t-4));
+    let best=null;
+    // Try a single row first. On narrow screens the actions can sit under the label.
+    for(const layout of [
+      {W:width+100,H:44,rx:width+28,ry:22,dx:width+78,dy:22},
+      {W:Math.max(width,94),H:94,rx:Math.max(width,94)/2-25,ry:72,dx:Math.max(width,94)/2+25,dy:72}
+    ]){
+      const {W,H}=layout;
+      if(W>w-2*margin)continue;
+      const offer=(x,y,penalty)=>{
+        x=Math.max(margin,Math.min(w-W-margin,x));y=Math.max(margin,Math.min(h-H-margin,y));
+        const a={l:x,t:y,r:x+W,b:y+H};
+        const score=overlap(a,group)*1e6+controls.reduce((s,q)=>s+overlap(a,q),0)*100+
+          others.reduce((s,q)=>s+overlap(a,q),0)*2+Math.hypot(x+W/2-cx,y+H/2-cy)+penalty+(H-44);
+        if(!best||score<best.score)best={...layout,x,y,score};
+      };
+      for(const shift of [0,-45,45,-95,95,-150,150]){
+        offer(cx-W/2+shift,t-gap-H,0);offer(cx-W/2+shift,b+gap,12);
+        offer(r+gap,cy-H/2+shift,20);offer(l-gap-W,cy-H/2+shift,20);
+      }
+    }
+    return best;
   }
   function furnitureRoomMask(plan,roomId){
     const stride=roomNX+1,prefix=new Uint32Array(stride*(roomNY+1));
@@ -2567,7 +2627,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     for(const zone of orderedZones){
       const key=zone.voidKey||floor+'-'+zone.id,kind=uses()[key];
       const room=zone.roomId===undefined?null:plan.rooms[zone.roomId];
-      const at=groundRoomDefaults[kind]?.anchor||zone.label||room?.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
+      const rightWC=zone.id==='BATH2'&&kind==='toilet'&&currentBathDoor(key)==='S';
+      const at=rightWC?[zone.x0+825,zone.y1-570]:groundRoomDefaults[kind]?.anchor||zone.label||room?.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
       const area=room?room.area-balconies.filter(balcony=>balcony.roomKey===key).reduce((sum,balcony)=>sum+balcony.area,0):(zone.areas?.length?zone.areas.reduce((sum,a)=>sum+(a.x1-a.x0)*(a.y1-a.y0),0):
         (zone.x1-zone.x0)*(zone.y1-zone.y0))/1e6;
       const title=kind==='void'?'楼板掏空':functionLabel(kind),detail='约 '+area.toFixed(1)+'㎡';
@@ -2613,7 +2674,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function functionLabelPosition(zone,room,preferred,width,height,b,items,placed,plan,reserved=[]){
     const topOffset=height===30?21:24;
     const availableWidth=(zone.x1-zone.x0)*b.w/8000,availableHeight=(zone.y1-zone.y0)*b.h/11500;
-    const scale=Math.min(1,Math.max(.55,(availableWidth-3)/width),Math.max(.55,(availableHeight-3)/height));
+    const cap=zone.id==='BATH2'&&height===30?Math.min(availableWidth*.73/width,availableHeight*.36/height):1;
+    const scale=Math.min(1,cap,Math.max(.55,(availableWidth-3)/width),Math.max(.55,(availableHeight-3)/height));
     const cardWidth=width*scale,cardHeight=height*scale;
     const halfX=cardWidth*4000/b.w,lowerY=(cardHeight-topOffset*scale)*11500/b.h,upperY=topOffset*scale*11500/b.h;
     const x0=zone.x0+halfX,x1=zone.x1-halfX,y0=zone.y0+lowerY,y1=zone.y1-upperY;
@@ -3644,17 +3706,18 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     menuAnchor=null;editMenu='';activeRoom=null;activeZone=null;save();draw();
   }
   let sizeBadge,variantSerial=0;
-  function showSize(item,left,top,tl,br,w,h){
+  function showSize(item){
     const center=furnitureGroup(item).find(f=>['roundTable','table'].includes(f.type))||item;
     const type=center.type==='roundTable'?'table':center.type;
     const canChange=planAction==='add'&&styleVariants[type]&&!balconyRecords()[center.key];
     sizeBadge.hidden=false;
     sizeBadge.disabled=!canChange;
-    sizeBadge.textContent=[center.w,center.d].map(v=>+(v/1000).toFixed(3)).join(' × ')+' m'+(canChange?'　替换 ›':'');
-    const width=sizeBadge.offsetWidth;
-    const x=left>(tl.x+br.x)/2?left-width-29:left+29;
-    sizeBadge.style.left=Math.max(6,Math.min(w-width-6,x))+'px';
-    sizeBadge.style.top=Math.max(5,Math.min(h-46,top-20))+'px';
+    const text=[center.w,center.d].map(v=>(Math.round(v/100)/10).toFixed(1)).join(' × ')+' m';
+    sizeBadge.replaceChildren();
+    const size=document.createElement('span');size.textContent=text;sizeBadge.append(size);
+    if(canChange){
+      const action=document.createElement('strong');action.textContent='替换';sizeBadge.append(action);
+    }
     sizeBadge.onclick=()=>{
       const rect=sizeBadge.getBoundingClientRect();
       editMenu='variants';menuAnchor={type,old:center,clientX:rect.left,clientY:rect.top};
@@ -3859,7 +3922,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const cleanedPartitions=removeDemoPartitionRemnants(defaultLayout);
     applyGroundFloorDefaults(defaultLayout);
     const needsEastBathDefaults=refreshEastBathDefaults(defaultLayout);
-    if(needsEastBathDefaults||needsDemoRecovery||((needsMigration||cleanedPartitions)&&defaultLayout===saved)){
+    const needsRightBath=refreshRightBathDefaults(defaultLayout);
+    if(needsRightBath||needsEastBathDefaults||needsDemoRecovery||((needsMigration||cleanedPartitions)&&defaultLayout===saved)){
       try{localStorage.setItem(defaultLayoutKey,JSON.stringify(defaultLayout))}catch{}
     }
   }
@@ -4516,8 +4580,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       .edit-guide-card button{min-height:38px;padding:4px 12px;border:1px solid #a6b9a0;border-radius:10px;background:#edf2e8;color:inherit;cursor:pointer}
       @media print{#model-edit-guide{display:none!important}}
       #model-furniture-rotate,#model-furniture-delete{position:absolute;z-index:8;translate:-50% -50%;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1.5px solid #c95f43;border-radius:50%;background:#fffdf7;color:#a33e31;font:600 24px/1 system-ui;cursor:pointer;touch-action:manipulation}
-      #furniture-size{position:absolute;z-index:8;white-space:nowrap;background:#fffcf6;border:1px solid #d78966;color:#9b4029;box-shadow:0 3px 10px #66361d1c;padding:0 12px;height:40px;border-radius:20px;font:600 13px system-ui;touch-action:manipulation}
-      #furniture-size:disabled{opacity:1;pointer-events:none;border-color:#d8d3c2;color:#425745}
+      #furniture-size{position:absolute;z-index:8;white-space:nowrap;background:transparent;color:#9b4029;border:0;padding:0;height:44px;border-radius:15px;font:600 13px/1 system-ui;touch-action:manipulation;cursor:pointer;font-variant-numeric:tabular-nums}
+      #furniture-size:not([hidden]){display:flex;align-items:center}
+      #furniture-size[hidden]{display:none}
+      #furniture-size span,#furniture-size strong{display:flex;align-items:center;height:30px;box-sizing:border-box;box-shadow:0 2px 6px #66361d12}
+      #furniture-size span{padding:0 12px;border:1px solid #d78966;border-radius:15px 0 0 15px;border-right:none;background:#fffcf6}
+      #furniture-size strong{background:#a74038;color:white;border-radius:0 15px 15px 0;padding:0 13px 0 11px;font-weight:600}
+      #furniture-size:active strong{background:#89332e}
+      #furniture-size:disabled{opacity:1;pointer-events:none;color:#425745}
+      #furniture-size:disabled span{border:1px solid #d8d3c2;border-radius:15px}
       @media print{#furniture-size{display:none!important}}
       #model-furniture-rotate{touch-action:none;cursor:grab}
       #model-furniture-rotate:active{cursor:grabbing}

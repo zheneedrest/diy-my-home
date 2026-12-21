@@ -3515,11 +3515,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     plus.title=planAction?'退出编辑模式':'进入编辑模式';
     plus.setAttribute('aria-label',plus.title);
     plus.setAttribute('aria-pressed',String(!!planAction));
-    plus.querySelector('.plan-edit-label').hidden=!!planAction;
+    plus.querySelector('.plan-edit-label').setAttribute('aria-hidden',String(!!planAction));
     const restoreButton=document.getElementById('model-plan-restore');
     restoreButton.hidden=!inPlan||!planAction||editMenu==='addFunction'||!hasRemovedWalls();
     document.getElementById('model-save-demo').hidden=!inPlan||!planAction||!!editMenu||![2,3,4].includes(currentFloor);
     restoreButton.setAttribute('aria-pressed',String(planAction==='restore'));
+    if(!editMenu||!inPlan)endMenuMotion(inPlan);
     contextMenu.hidden=!inPlan||!['options','variants','furniture','placed','replace','wall','void','replaceVoid','addFunction','combine','balcony'].includes(editMenu);
     menuBackdrop.hidden=contextMenu.hidden;
     contextMenu.classList.toggle('function-picker',editMenu==='addFunction');
@@ -3648,7 +3649,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     editMenu='addFunction';menuAnchor={point,room,zone,key:currentFloor+'-'+zone.id,clientX,clientY};
     selectRoom(room,false);
   }
+  const sofaModels=[furnitureSpecs.living[1],furnitureSpecs.livingTwo[0],furnitureSpecs.living[0]];
   const styleVariants={
+    sofa:sofaModels.map(([kind,,,w,d,h],i)=>[['单人','双人','三人'][i]+' · '+(w/1000).toFixed(1)+' m',w,d,h,kind]),
     bed:[1200,1500,1800].map(w=>[w/1000+' 米',w,2000,520]),
     table:[['双人圆桌','diningRound'],['四人桌','dining'],['六人桌','diningFamily']],
     island:[['短款 · 1.8 米',1800,650,880],['长款 · 2.4 米',2400,650,880]],
@@ -3658,8 +3661,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   };
   const diningKey=f=>f?.diningSet?(f.setId||f.key):null;
   function variantParts(type,index,angle){
-    const [,w,d,h]=styleVariants[type][index],dining=type==='table';
-    const list=dining?furnitureSpecs[w]:[[type,0,0,w,d,h]];
+    const [,w,d,h,model=type]=styleVariants[type][index],dining=type==='table';
+    const list=dining?furnitureSpecs[w]:[[model,0,0,w,d,h]];
     const {c,s}=rotationFrame(angle);
     return list.map(([kind,x,y,width,depth,height])=>{
       y=Array.isArray(y)?y[1]:Number(y)||0;
@@ -3684,6 +3687,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const swap=quarterTurn(angle)%180!==0;
       const horizontal=swap?center.d>center.w:center.w>center.d;
       if(center.type!=='roundTable'&&horizontal!==(type!=='bed'))angle+=90;
+    }
+    if(type==='sofa'&&center){
+      const next=sofaModels[index][0];
+      if(center.type===next){editMenu='';menuAnchor=null;draw();return}
+      // The armchair CAD backrest is on the opposite edge from the two couches.
+      if((center.type==='armchair')!==(next==='armchair'))angle+=180;
     }
     const choices=[angle,angle+90].map(turn=>{
       const parts=variantParts(type,index,turn);
@@ -3721,7 +3730,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   let sizeBadge,variantSerial=0;
   function showSize(item){
     const center=furnitureGroup(item).find(f=>['roundTable','table'].includes(f.type))||item;
-    const type=center.type==='roundTable'?'table':center.type;
+    const type=sofaModels.some(([kind])=>kind===center.type)?'sofa':center.type==='roundTable'?'table':center.type;
     const canChange=planAction==='add'&&styleVariants[type]&&!balconyRecords()[center.key];
     sizeBadge.hidden=false;
     sizeBadge.disabled=!canChange;
@@ -3733,13 +3742,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     sizeBadge.onclick=()=>{
       const rect=sizeBadge.getBoundingClientRect();
-      editMenu='variants';menuAnchor={type,old:center,clientX:rect.left,clientY:rect.top};
+      editMenu='variants';menuAnchor={type,old:center,sourceRect:rect,clientX:rect.left,clientY:rect.top};
       draw();renderPlanMenu();
     };
   }
 
 
-  const looseFurnitureTypes=['bed','nightstand','wardrobe','sofa','sofaTwo','armchair','coffee','desk','chair','bookcase','table','cabinet','cat','planter','piano','tv','fridge','island'];
+  const looseFurnitureTypes=['bed','nightstand','wardrobe','sofa','coffee','desk','chair','bookcase','table','cabinet','cat','planter','piano','tv','fridge','island'];
   function placeLooseFurniture(type){
     if(!menuAnchor)return;
     const {point,room,zone=roomZone(currentFloor,room)}=menuAnchor;
@@ -3763,7 +3772,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function planMenuIcon(type){
     if(type==='bedSingle')type='bed';
-    if(['cat','planter','roundTable','piano','tv','fridge','sofa','sofaTwo'].includes(type)){
+    if(['cat','planter','roundTable','piano','tv','fridge','sofa','sofaTwo','armchair'].includes(type)){
       const symbol=M.dxfFurniture?.[type];
       if(symbol){
         const scale=19/Math.max(...symbol.size);
@@ -4340,6 +4349,38 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     thumbTrack.className='model-story-thumb-track';thumbTrack.appendChild(thumb);
     modelStoryPicker.append(slider,thumbTrack,ticks);stage.appendChild(modelStoryPicker);
   }
+  // Reuse a single empty shell. Contents keep their final size throughout.
+  let menuShell,menuOrigin,menuLevel='';
+  const reduceMenuMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||!contextMenu.animate;
+  function stopMenuMotion(){
+    for(const el of [menuShell,contextMenu])el.getAnimations?.().forEach(a=>a.cancel());
+    menuShell.hidden=true;
+  }
+  function morphMenu(from,to,closing=false){
+    stopMenuMotion();
+    if(!from||!to.width||reduceMenuMotion())return;
+    const parent=stage.getBoundingClientRect();
+    const duration=closing?160:285;
+    Object.assign(menuShell.style,{left:to.left-parent.left+'px',top:to.top-parent.top+'px',width:to.width+'px',height:to.height+'px'});
+    menuShell.hidden=false;
+    const sx=from.width/to.width,sy=from.height/to.height;
+    const move=menuShell.animate([
+      {transform:'translate('+(from.left-to.left)+'px,'+(from.top-to.top)+'px) scale('+sx+','+sy+')',
+       borderRadius:Math.min(20,from.width/2)/sx+'px / '+Math.min(20,from.height/2)/sy+'px',opacity:closing?1:.92},
+      {transform:'none',borderRadius:'20px',opacity:closing?0:1}
+    ],{duration,easing:'cubic-bezier(.22,.78,.22,1)'});
+    move.onfinish=()=>{if(!menuShell.getAnimations().length)menuShell.hidden=true};
+    if(!closing)contextMenu.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],
+      {duration:175,delay:85,fill:'backwards',easing:'ease-out'});
+  }
+  function endMenuMotion(inPlan){
+    if(!menuLevel)return;
+    const last=menuLevel;menuLevel='';
+    if(inPlan&&last!=='wall'&&menuOrigin&&!contextMenu.hidden){
+      morphMenu(contextMenu.getBoundingClientRect(),menuOrigin,true);
+    }else stopMenuMotion();
+    menuOrigin=null;
+  }
   function installPlanControls(){
     editGuide=document.createElement('div');
     editGuide.id='model-edit-guide';editGuide.hidden=true;
@@ -4382,13 +4423,19 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     stage.appendChild(menuBackdrop);
     contextMenu=document.createElement('div');contextMenu.id='model-plan-menu';contextMenu.hidden=true;
     stage.appendChild(contextMenu);
+    menuShell=document.createElement('div');menuShell.hidden=true;
+    menuShell.setAttribute('aria-hidden','true');
+    menuShell.style.cssText='position:absolute;z-index:10;pointer-events:none;transform-origin:0 0;background:#fffdf6;border:1px solid #cbd8c7;box-sizing:border-box;border-radius:20px;box-shadow:0 6px 18px #31583b20';
+    stage.appendChild(menuShell);
     installMenuDragging(contextMenu);
     renderPlanMenu=()=>{
+      const previous=menuLevel&&!contextMenu.hidden?(menuShell.hidden?contextMenu:menuShell).getBoundingClientRect():null;
+      stopMenuMotion();menuLevel=editMenu;
       const addingFunction=editMenu==='addFunction';
       const removingWall=editMenu==='wall';
       const canAddBalcony=!!balconyZone(currentFloor,menuAnchor?.room)&&!balconyRecords()[menuAnchor?.key+'-balcony'];
       const options=editMenu==='variants'?styleVariants[menuAnchor.type].map(([label],i)=>[String(i),label]):editMenu==='balcony'?[['clear','取消阳台']]:editMenu==='furniture'
-        ?looseFurnitureTypes.map(type=>[type,furnitureNames[type]+(styleVariants[type]?'　›':'')])
+        ?looseFurnitureTypes.map(type=>[type,(type==='sofa'?'沙发':furnitureNames[type])+(styleVariants[type]?'　›':'')])
         :removingWall?[['remove','取消隔墙']]
         :editMenu==='void'?[['replaceVoid','换一种功能'],['clear','取消']]
         :editMenu==='replaceVoid'?Object.entries(labels).filter(([kind])=>kind!=='void'&&kind!=='toilet'&&kind!=='balcony')
@@ -4396,7 +4443,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         :editMenu==='combine'?Object.entries(labels).filter(([kind])=>kind==='balcony'?canAddBalcony:canAddRoomFunction(menuAnchor)&&publicFunctions.has(kind)&&!functionKinds(uses()[menuAnchor.key]).includes(kind))
         :(editMenu==='replace'||addingFunction)?Object.entries(labels).filter(([kind])=>menuAnchor.room?kind==='balcony'?addingFunction&&canAddBalcony:kind!=='toilet'||!!bathroomZoneForRoom(currentFloor,menuAnchor.room):['toilet','storage','kitchen'].includes(kind))
         :[['furniture','添加家具']];
-      contextMenu.replaceChildren();
+      contextMenu.replaceChildren();contextMenu.scrollTop=0;
       contextMenu.classList.toggle('function-picker',addingFunction);
       contextMenu.classList.toggle('wall-action',removingWall);
       const choices=addingFunction?document.createElement('div'):contextMenu;
@@ -4414,7 +4461,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
           button.title=label;
           button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>';
         }else{
-          button.innerHTML=(addingFunction||['replace','replaceVoid','combine'].includes(editMenu)?functionIcon(value):planMenuIcon(editMenu==='variants'?(menuAnchor.type==='table'&&value==='0'?'roundTable':menuAnchor.type):value))+'<span>'+label+'</span>';
+          button.innerHTML=(addingFunction||['replace','replaceVoid','combine'].includes(editMenu)?functionIcon(value):planMenuIcon(editMenu==='variants'?(menuAnchor.type==='sofa'?sofaModels[+value][0]:menuAnchor.type==='table'&&value==='0'?'roundTable':menuAnchor.type):value))+'<span>'+label+'</span>';
         }
         button.onclick=()=>{
           if(removingWall){editWallPart(menuAnchor.wall,false);return}
@@ -4458,7 +4505,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         const p=point(center,planBox),panel=contextMenu.getBoundingClientRect();
         const x=bounds.left+bounds.width/2+planPanX+(p.x-bounds.width/2)*planZoom;
         const y=bounds.top+bounds.height/2+planPanY+(p.y-bounds.height/2)*planZoom;
-        contextMenu.getAnimations().forEach(animation=>animation.cancel());
+        menuOrigin={left:x-22,top:y-22,width:44,height:44};
         if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
           contextMenu.animate([
             {opacity:0,transform:`translate(${x-panel.left-panel.width/2}px,${y-panel.top-panel.height/2}px) scale(.14)`},
@@ -4493,6 +4540,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       }
       contextMenu.style.left=clamp(left,bounds.width-width)+'px';
       contextMenu.style.top=clamp(top,bounds.height-height)+'px';
+      if(!previous)menuOrigin=menuAnchor.sourceRect||{left:menuAnchor.clientX-22,top:menuAnchor.clientY-22,width:44,height:44};
+      morphMenu(previous||menuOrigin,contextMenu.getBoundingClientRect());
     };
     let press=null;
     stage.addEventListener('pointerdown',event=>{
@@ -4612,9 +4661,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #model-plan-actions>[data-action=add].drop-hover{outline-width:4px}
       #model-plan-actions>[data-action=remove].drop-hover{transform:scale(1.12);outline-width:4px}
       #model-plan-actions>[data-action=remove]:not(.drop-ready){display:none}
-      #model-plan-actions>[data-action=add]{transform:none;transition:background-color .24s ease-in-out}
-      #model-plan-actions>[data-action=add]:not([aria-pressed=true]){display:flex;align-items:center;justify-content:center;gap:11px;width:auto;min-width:122px;height:70px;padding:0 20px;border-radius:999px;font-size:19px;font-weight:700}
-      #model-plan-actions>[data-action=add] .plan-edit-label[hidden]{display:none}
+      #model-plan-actions>[data-action=add]{transform:none;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:999px;transition:background-color .24s ease,width .29s cubic-bezier(.22,.78,.22,1),height .29s ease,gap .24s ease,padding .24s ease}
+      #model-plan-actions>[data-action=add]:not([aria-pressed=true]){display:flex;align-items:center;justify-content:center;gap:11px;width:122px;min-width:0;height:70px;padding:0 20px;border-radius:999px;font-size:19px;font-weight:700}
+      #model-plan-actions>[data-action=add] .plan-edit-label{white-space:nowrap;overflow:hidden;max-width:46px;transition:max-width .28s cubic-bezier(.22,.78,.22,1),opacity .16s ease .07s}
+      #model-plan-actions>[data-action=add][aria-pressed=true] .plan-edit-label{opacity:0;max-width:0;transition-delay:0s}
+      #model-plan-actions>[data-action=add][aria-pressed=true]{gap:0;min-width:0;padding:0}
+      @media(prefers-reduced-motion:reduce){#model-plan-actions>[data-action=add],#model-plan-actions>[data-action=add] span{transition:none!important}}
       #model-plan-actions>[data-action=add][aria-pressed=true]{background:#a74038}
       #model-plan-actions>[data-action=add] .rotating-plus{transition:rotate .24s ease-in-out}
       #model-plan-actions[data-action]:not([data-action=""])>[data-action=add] .rotating-plus{rotate:45deg}
@@ -4643,7 +4695,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       @media(max-width:650px){
         .stage #model-function-panel{right:6px;width:86px;padding:4px}
         #model-plan-actions>button{width:52.36px;height:52.36px}
-        #model-plan-actions>[data-action=add]:not([aria-pressed=true]){min-width:113px;height:61px;font-size:18px}
+        #model-plan-actions>[data-action=add]:not([aria-pressed=true]){width:113px;height:61px;font-size:18px}
         
         .stage.plan-mode #planBack{left:12px}
       }
@@ -4665,7 +4717,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       .iphone-layout .stage>#explodeBtn{bottom:124px;width:100px;min-width:100px;height:53px;min-height:53px;border-radius:19px;font-size:14px}
       .iphone-layout #model-story-picker{left:var(--phone-gutter);bottom:var(--phone-bottom);width:104px}
       .iphone-layout #model-plan-actions{bottom:124px}
-      .iphone-layout #model-plan-actions>[data-action=add]:not([aria-pressed=true]){height:51px;min-width:104px;font-size:16px}
+      .iphone-layout #model-plan-actions>[data-action=add]:not([aria-pressed=true]){height:51px;width:104px;padding:0 12px;font-size:16px}
       .iphone-layout .stage .stage-hint{bottom:94px;max-width:calc(100% - 20px);font-size:10px;padding:4px 8px}
       .iphone-layout .stage.plan-mode #planBack{top:8px;left:var(--phone-gutter)}
       .iphone-layout .workspace>#undoProminent,.iphone-layout .main:has(.stage.plan-mode) .workspace>#undoProminent{left:var(--phone-gutter);top:auto;bottom:var(--phone-bottom);translate:none;width:44px;height:44px;min-width:44px;min-height:44px}

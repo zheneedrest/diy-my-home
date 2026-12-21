@@ -2605,9 +2605,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     drawRemovedWalls(b,floor);
     for(const item of floorItems)drawFurniturePlanItem(item,b);
-    if(wallGesture?.delta){
-      for(const member of wallRun(wallGesture.part).group)solidFootprint(shiftPart(member,wallGesture.delta),b,'#da6557','#92342c',2/planZoom);
-    }
+
     if(focusedWall){
       ctx.restore();
       ctx.fillStyle='rgba(243,239,223,.38)';ctx.fillRect(0,0,w,h);
@@ -3498,7 +3496,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function planHint(){
     if(editMenu==='furniture')return '选一件家具，放入当前房间';
     if(editMenu==='placed')return '选中范围内可换摆法、功能或定制家具';
-    if(editMenu==='wall')return movableWall(menuAnchor?.wall)?'拖动墙体平移 · 点红叉取消隔墙':'此处不能平移 · 点红叉取消隔墙';
+    if(editMenu==='wall')return '点红叉取消隔墙 · 点空白处关闭';
     if(editMenu==='addFunction')return '在右侧选择要添加的房间功能';
     if(editMenu==='replace'||editMenu==='replaceVoid')return '选择要替换成的房间功能';
     if(editMenu==='void')return '可换一种功能，或取消挖洞以恢复楼板';
@@ -3506,7 +3504,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     if(pendingFunction)return '点选房间，放入「'+labels[pendingFunction]+'」';
     if(planAction==='remove')return '点选要取消的隔墙或家具';
     if(planAction==='restore')return '点淡红色墙段恢复隔墙 · 点叉号返回';
-    if(planAction==='add')return '点房间布置 · 拖动红色隔墙平移 · 轻点隔墙删除';
+    if(planAction==='add')return '点房间布置 · 点隔墙选择，再点红叉取消隔墙';
     return '拖动家具或平移画面 · 双指缩放 · 点「编辑」';
   }
   function syncPlanControls(inPlan){
@@ -3803,7 +3801,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const point=e=>({x:e.clientX,y:e.clientY});
     const consume=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation()};
     stage.addEventListener('pointerdown',e=>{
-      if(e.pointerType!=='touch'||(e.target!==canvas&&!(editMenu==='wall'&&e.target===menuBackdrop)&&!pinching)||modelTransition)return;
+      if(e.pointerType!=='touch'||(e.target!==canvas&&!pinching)||modelTransition)return;
       touches.set(e.pointerId,point(e));
       if(touches.size<2)return;
       if(!pinching){
@@ -4834,168 +4832,11 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       scored.sort((a,b)=>hidden?a.score-b.score:a.distance-b.distance||a.score-b.score);
       return scored[0]?.part;
   }
-  let wallGesture=null;
+
   function shiftPart(p,d){
     // 2F shares a mesh with a transverse lintel. Keep its far end fixed.
     return {...p,v:p.v.map(([x,y,z])=>p.id==='973:0:1'&&x<4600?[x,y,z]:[x+d.x,y+d.y,z])};
   }
-  function dragRegion(p){
-    return p.id==='973:0:1'?region({v:footprints(p).flat()}):region(p);
-  }
-  function movableWall(p){
-    return p&&p.floor>1&&isEditablePartition(p)&&!bathWallHit(p)&&!p.bathVariant&&
-      !stairPartitionById.has(p.id)&&(p.sourceWallId||p.customPartition||['973:0:1','1230:0:4','1244:0:5'].includes(p.id));
-  }
-  function wallRun(p){
-    const r=dragRegion(p),horizontal=r.x1-r.x0>r.y1-r.y0;
-    const a=horizontal?'x':'y',b=horizontal?'y':'x';
-    const group=[p];
-    for(const q of floorParts(p.floor,'分隔墙')){
-      if(p===q||!p.sourceWallId||q.sourceWallId!==p.sourceWallId)continue;
-      const doorEnd=stairPartitionById.has(q.id)&&!isIndependentPartition(q);
-      if(!movableWall(q)&&!doorEnd)continue;
-      const t=region(q);
-      if(Math.abs(t[b+'0']-r[b+'0'])>2||Math.abs(t[b+'1']-r[b+'1'])>2)continue;
-      const gap=Math.max(t[a+'0']-r[a+'1'],r[a+'0']-t[a+'1']);
-      if(gap>=0&&gap<=1250)group.push(q);
-    }
-    return {group,horizontal};
-  }
-  function wallMoveContext(part){
-    const floor=part.floor,{group}=wallRun(part),before=roomPlan(floor),items=fixturesForFloor(floor);
-    const solids=floorParts(floor).filter(p=>!group.includes(p)&&['分隔墙','柱子','电梯井','外墙2','MESH'].includes(p.layer)&&
-      Math.min(...p.v.map(v=>v[2]))<starts[floor-1]+1200).map(region);
-    const blocks=[...solids,stairFootprint,...depressedZones,...voidZonesForFloor(floor).flatMap(v=>v.areas),...balconiesForFloor(floor).flatMap(v=>v.areas)];
-    return {floor,group,before,items,blocks};
-  }
-  function commitWallMove(part,delta,probe=false,context=wallMoveContext(part)){
-    const {floor,group,before,items,blocks}=context;
-    const overlap=(a,b)=>Math.max(0,Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0))*Math.max(0,Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0));
-    const shifts={...state.modelWallShifts},custom={...customPartitions()};
-    for(const p of group){
-      const a=dragRegion(p),b=dragRegion(shiftPart(p,delta));
-      if(p.id==='973:0:1'&&b.x0<5150)return false;
-      // Keep the short jamb seated on the stair partition below it.
-      const stairGroup=stairPartitionById.get(p.id);
-      if(stairGroup&&p!==part){
-        const supports=floorParts(floor,'分隔墙').filter(q=>stairGroup.includes(q.id)&&!group.includes(q)).map(region);
-        if(!supports.some(t=>Math.abs(t.y1-b.y0)<2&&Math.min(b.x1,t.x1)-Math.max(b.x0,t.x0)>45))return false;
-      }
-      const sweep={x0:Math.min(a.x0,b.x0),x1:Math.max(a.x1,b.x1),y0:Math.min(a.y0,b.y0),y1:Math.max(a.y1,b.y1)};
-      if(b.x0<1099||b.x1>8901||b.y0<999||b.y1>12401||blocks.some(t=>{
-        // An existing wall end may slide along the column face but never penetrate further.
-        const existing=overlap(a,t);
-        if(existing>100)return overlap(b,t)>existing+100;
-        return overlap(sweep,t)>100;
-      }))return false;
-      const box={x:(sweep.x0+sweep.x1)/2,y:(sweep.y0+sweep.y1)/2,w:sweep.x1-sweep.x0,d:sweep.y1-sweep.y0};
-      const origin={x:(a.x0+a.x1)/2,y:(a.y0+a.y1)/2,w:a.x1-a.x0,d:a.y1-a.y0};
-      if(items.some(item=>{
-        if(furnitureSeparate(item,box,-1))return false;
-        // Permit retreat from an existing CAD overlap, never a new crossing.
-        return furnitureSeparate(item,origin,-1)||(item.x-origin.x)*delta.x+(item.y-origin.y)*delta.y>=0;
-      }))return false;
-      if(p.customPartition)custom[p.id]={floor,...b};
-      else shifts[p.id]={x:(shifts[p.id]?.x||0)+delta.x,y:(shifts[p.id]?.y||0)+delta.y};
-    }
-    if(probe)return true;
-    const saved=state;
-    let next;
-    try{
-      state={...cloneLayout(saved),modelWallShifts:shifts,modelCustomPartitions:custom};
-      syncCustomPartitions();
-      const after=roomPlan(floor);
-      const usable=plan=>plan.rooms.filter(r=>r.area>=1);
-      const rooms=usable(after);
-      if(rooms.length!==usable(before).length)return false;
-      const matched=new Set(),mapping=new Map();
-      for(const old of usable(before)){
-        const counts=new Map();
-        for(const i of old.indices){const id=after.labels[i];if(id>=0)counts.set(id,(counts.get(id)||0)+1)}
-        const target=rooms.slice().sort((a,b)=>(counts.get(b.id)||0)-(counts.get(a.id)||0))[0];
-        if(!target||matched.has(target.id)||!(counts.get(target.id)>old.indices.length*.5)||
-          target.area<Math.min(old.area,2))return false;
-        matched.add(target.id);mapping.set(old.id,target.id);
-      }
-      for(const f of items){
-        const i=Math.floor((f.y-1000)/roomStep)*roomNX+Math.floor((f.x-1000)/roomStep);
-        if((mapping.get(before.labels[i])??before.labels[i])!==after.labels[i])return false;
-      }
-      for(const [key,kind] of Object.entries(uses()))if(key.startsWith(floor+'-R')&&kind!=='void'&&!fixedRoomFurniture()[key])
-        fixedRoomFurniture()[key]=items.filter(f=>f.key===key&&!addedFurniture()[f.id]).map(freezeItem);
-      if([...mapping].some(([a,b])=>a!==b)){
-        const linked=balconiesForFloor(floor);
-        remapRoomsAfterWallEdit(floor,before,mapping);
-        for(const record of linked)delete balconyRecords()[record.key];
-        for(const record of linked){
-          const id=Number(record.roomKey.split('-R')[1]);
-          record.roomKey=floor+'-R'+(mapping.get(id)??id);
-          record.key=record.roomKey+'-balcony';
-          for(const item of record.items)item.key=record.key;
-          balconyRecords()[record.key]=record;
-        }
-      }
-      next=state;
-    }finally{state=saved;syncCustomPartitions()}
-    snapshot();state=next;syncCustomPartitions();save();return true;
-  }
-  function installPartitionDrag(){
-    stage.addEventListener('pointerdown',e=>{
-      const focused=editMenu==='wall'&&e.target===menuBackdrop;
-      if(view!=='plan'||planAction!=='add'||modelTransition||e.button>0||wallGesture||(!focused&&(editMenu||e.target!==canvas)))return;
-      const start=planWorldAt(e.clientX,e.clientY);if(!start)return;
-      const tolerance=Math.min(260,(e.pointerType==='touch'?11:7)*8000/(planBox.w*planZoom));
-      const part=modelWallAt(start,false,0)||modelWallAt(start,false,tolerance);
-      if(focused&&part!==menuAnchor?.wall)return;
-      if(!focused&&part&&!modelWallAt(start,false,0)){
-        const f=furnitureHit(start.x,start.y);
-        if(f&&!furnitureSeparate(f,{x:start.x,y:start.y,w:1,d:1},0))return;
-      }
-      if(!movableWall(part))return;
-      wallGesture={id:e.pointerId,start,part,startX:e.clientX,startY:e.clientY,horizontal:wallRun(part).horizontal,focused};
-      selectedFurnitureId=null;
-      stage.setPointerCapture(e.pointerId);e.stopImmediatePropagation();e.preventDefault();
-    },true);
-    stage.addEventListener('pointermove',e=>{
-      const g=wallGesture;if(g?.id!==e.pointerId)return;
-      const p=planWorldAt(e.clientX,e.clientY);
-      const d=g.horizontal?(p?p.y-g.start.y:(g.startY-e.clientY)*11500/(planBox.h*planZoom)):
-        (p?p.x-g.start.x:(e.clientX-g.startX)*8000/(planBox.w*planZoom));
-      if(!g.drag&&Math.abs(d)*planBox.w*planZoom/8000<5)return;
-      if(!g.drag){editMenu='';menuAnchor=null;activeRoom=null;activeZone=null}
-      g.drag=true;
-      const offset=Math.max(-3000,Math.min(3000,Math.round(d/roomStep)*roomStep));
-      if(g.offset===offset)return;
-      g.offset=offset;
-      g.delta=offset?(g.horizontal?{x:0,y:offset}:{x:offset,y:0}):null;
-      draw();e.stopImmediatePropagation();
-    },true);
-    const finish=e=>{
-      const g=wallGesture;if(g?.id!==e.pointerId)return;
-      if(e.type==='lostpointercapture'&&e.target!==stage)return;
-      wallGesture=null;suppressExteriorClickUntil=performance.now()+350;
-      if(e.type==='pointerup'&&view==='plan'&&currentFloor===g.part.floor&&planAction==='add'){
-        if(!g.drag){
-          editMenu='wall';menuAnchor={wall:g.part,zone:region(g.part),clientX:e.clientX,clientY:e.clientY};
-          draw();renderPlanMenu();
-        }
-        else if(g.delta){
-          const sign=Math.sign(g.offset),context=wallMoveContext(g.part);
-          let moved=0;
-          for(let d=Math.abs(g.offset);d>=roomStep;d-=roomStep){
-            const delta=g.horizontal?{x:0,y:sign*d}:{x:sign*d,y:0};
-            if(!commitWallMove(g.part,delta,true,context))continue;
-            if(commitWallMove(g.part,delta,false,context)){moved=d;break}
-            if(d>6*roomStep)d=Math.ceil(d/(2*roomStep))*roomStep+roomStep;
-          }
-          msg(moved?'隔墙已移动 '+moved/10+' 厘米，面积已更新':'这边没有移动空间，请反向拖动或先移开家具');
-        }
-      }
-      draw();e.preventDefault();e.stopImmediatePropagation();
-    };
-    for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,finish,true);
-  }
-
   function editWallPart(part,hidden){
       const bathHit=bathWallHit(part);
       if(!isEditablePartition(part,bathHit)||!isIndependentPartition(part))return;
@@ -5165,7 +5006,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const [base,top]=[Math.min,Math.max].map(limit=>limit(...adjacent.v.map(vertex=>vertex[2])));
     M.parts.push({...bathWallBox(groundStairWallId,1,x1,y0,base,positions.x1,y1,top),bathVariant:false});
   }
-  function init(){installGroundStairWall();buildBathWallVariants();removeDemoPartitionRemnants(state);syncCustomPartitions();migrateDoorBoundaries(state);seedInitialLayout();installWallReset();storyCount=6;state.storyCount=6;zoom3d=2.1;azimuth=Math.PI/4;installTouchZoom();installPartitionDrag();installModelPicking();installPlanControls();installModelStoryPicker();renderFloors=renderModelFloors;panel();readDefaultLayout();resetToDefaultLayout();
+  function init(){installGroundStairWall();buildBathWallVariants();removeDemoPartitionRemnants(state);syncCustomPartitions();migrateDoorBoundaries(state);seedInitialLayout();installWallReset();storyCount=6;state.storyCount=6;zoom3d=2.1;azimuth=Math.PI/4;installTouchZoom();installModelPicking();installPlanControls();installModelStoryPicker();renderFloors=renderModelFloors;panel();readDefaultLayout();resetToDefaultLayout();
     if(!defaultLayout.modelDefaultGeometryVersion){
       defaultLayout=captureDefaultLayout();
       try{if(localStorage.getItem(defaultLayoutKey))localStorage.setItem(defaultLayoutKey,JSON.stringify(defaultLayout))}catch{}

@@ -2007,12 +2007,25 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const outline=(x,y,u,v)=>poly([[x,y],[u,y],[u,v],[x,v]].map(a=>map(...a)),b,planFurnitureFill,color,1);
       outline(-width/2,-length/2,width/2,length/2);
       const paths=M.dxfFurniture.bed.paths;
-      for(const i of [4,5,8,9,10]){
-        const pts=paths[i].map(([x,y])=>point(map(x*width/1200,y*length/2100),b));
-        for(let j=1;j<pts.length;j++)line(pts[j-1],pts[j],color,.85);
-      }
       const pillows=width<1450?[0]:[-width/4,width/4],half=Math.min(320,width/4-35);
       for(const x of pillows)outline(x-half,length/2-505,x+half,length/2-125);
+      // Reconnect the duvet edge and the folded corner from the original DXF.
+      const projectBed=([x,y])=>point(map(x*width/1200,y*length/2100),b);
+      const seam=[...paths[13],...paths[10].slice(0,-1).reverse(),paths[9][1]];
+      const fold=[paths[8][1],paths[12][1]];
+      ctx.save();
+      ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=color;ctx.lineWidth=.85;
+      const trace=vertices=>{
+        ctx.beginPath();
+        vertices.forEach((v,i)=>{const p=projectBed(v);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y)});
+      };
+      // Only mask the portion of the pillows tucked under the duvet.
+      ctx.save();
+      trace([[-580,900],[580,900],[580,0],[-580,0]]);ctx.clip();
+      trace([...seam,[600,0],[-600,0]]);
+      ctx.fillStyle=planFurnitureFill;ctx.fill();ctx.restore();
+      for(const path of [paths[4],paths[5],[...seam,...fold]]){trace(path);ctx.stroke()}
+      ctx.restore();
       return;
     }
     if(item.type==='wardrobe'||item.type==='bookcase'||item.type==='cabinet'){

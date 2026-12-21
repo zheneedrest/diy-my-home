@@ -824,7 +824,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       if(uses()[floor+'-R'+room.id])continue;
       const [x,y]=room.label;
       if(labeledBaths.some(zone=>x>=zone.x0&&x<=zone.x1&&y>=zone.y0&&y<=zone.y1))continue;
-      const q=point(room.label,b),label='约 '+room.area.toFixed(1)+'㎡';
+      const terrace=balconiesForFloor(floor).find(balcony=>balcony.roomKey===floor+'-R'+room.id);
+      const q=point(terrace&&insideAreas(terrace.areas,...room.label)?[room.label[0],terrace.doorY+(terrace.south?400:-400)]:room.label,b);
+      const label='约 '+(room.area-(terrace?.area||0)).toFixed(1)+'㎡';
       const width=ctx.measureText(label).width+14;
       ctx.fillStyle=room.id===highlighted?'#fff4e6':'rgba(255,253,247,.82)';
       ctx.beginPath();ctx.roundRect(q.x-width/2,q.y-9,width,18,8);ctx.fill();
@@ -1039,16 +1041,39 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       return near&&span>=600&&overlap>=300;
     });
   }
+  function eastBathFixtures(zone){
+    const specs=[
+      ['toilet',.52,450,670,710,{cadRotation:270}],
+      ['basin',.79,610,385,850,{cadRotation:0}],
+      ['shower',.18,290,315,1950,{wallMounted:true}]
+    ];
+    return specs.map(([type,x,w,d,h,extra])=>({type,x:zone.x0+(zone.x1-zone.x0)*x,
+      y:zone.y1-d/2-25,w,d,h,side:'N',zoneId:zone.id,savedGeometry:true,...extra}));
+  }
+  function refreshEastBathDefaults(layout){
+    if(layout.modelEastBathDefaultsVersion)return false;
+    const bath=depressedZones.find(zone=>zone.id==='BATH1');
+    if(!bath)return false;
+    const fixed=layout.modelFixedRoomFurniture??={};
+    const changes=layout.modelFurnitureOverrides??={};
+    for(let floor=2;floor<=floors;floor++){
+      const key=floor+'-BATH1';
+      if(layout.modelUses?.[key]!=='toilet'||(layout.modelBathDoorSides?.[key]??'E')!=='E'||layout.modelBathRemovedSides?.[key]?.includes('N'))continue;
+      for(const id of Object.keys(changes))if(id.startsWith(key+'@'))delete changes[id];
+      fixed[key]=eastBathFixtures(bath).map(item=>({...item,id:key+'@east-'+item.type}));
+    }
+    layout.modelEastBathDefaultsVersion=1;
+    return true;
+  }
   function bathroomCandidates(floor,zone,plan){
     if(M.dwgBathTemplates){
       const openingSide=currentBathDoor(floor+'-'+zone.id);
       if(openingSide!=='S'){
         const wide=zone.id==='BATH1',x0=zone.x0,y0=zone.y0;
-        const positioned=wide?(openingSide==='E'?[
-          ['toilet',x0+500,y0+400,430,700,710],['basin',x0+1700,y0+1100,630,410,850],
-          ['shower',x0+500,y0+1100,800,700,1950]]:[
+        if(wide&&openingSide==='E')return [{items:eastBathFixtures(zone),side:'E',variant:'shower',score:100}];
+        const positioned=wide?[
           ['toilet',x0+500,y0+400,430,700,710],['basin',x0+2200,y0+400,630,410,850],
-          ['shower',x0+500,y0+1100,800,700,1950]]):openingSide==='W'?[
+          ['shower',x0+500,y0+1100,800,700,1950]]:openingSide==='W'?[
           ['toilet',x0+1000,y0+400,700,430,710],['basin',x0+400,y0+400,410,630,850],
           ['shower',x0+1000,y0+1500,650,650,1950]]:[
           ['toilet',x0+400,y0+400,700,430,710],['basin',x0+1050,y0+400,410,630,850],
@@ -1266,12 +1291,6 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const mx=(zone.x0+zone.x1)/2,my=(zone.y0+zone.y1)/2;
     const cacheKey=plan.key+'|'+zone.id+'|'+[zone.x0,zone.y0,zone.x1,zone.y1].join(',')+'|'+kind;
     if(candidateCache.has(cacheKey))return candidateCache.get(cacheKey);
-    if(kind==='balcony'&&zone.roomId!==undefined){
-      const result=interiorFurnitureCandidates(floor,zone,kind,plan);
-      addLayoutPlants(floor,zone,plan,result,2);
-      candidateCache.set(cacheKey,result);
-      return result;
-    }
     if(kind==='toilet'){
       const result=bathroomCandidates(floor,zone,plan).filter(option=>option.items.some(item=>item.type==='toilet'));
       addBathroomAlternatives(floor,zone,result);
@@ -1582,12 +1601,126 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       cadRotation:item.cadRotation!==undefined?item.cadRotation+quarter:
         item.type==='toilet'?(item.d>item.w?270:0)+quarter:undefined};
   }
+  const balconyRecords=()=>state.modelBalconies||(state.modelBalconies={});
+  const balconiesForFloor=floor=>Object.values(balconyRecords()).filter(entry=>entry.floor===floor);
+  const insideAreas=(areas,x,y)=>areas.some(a=>x>=a.x0&&x<=a.x1&&y>=a.y0&&y<=a.y1);
+  function balconyZone(floor,room){
+    if(floor<2||!room)return null;
+    const bounds=roomZone(floor,room);
+    const touchesSouth=bounds.y0<=positions.y0+250,touchesNorth=bounds.y1>=positions.y1-250;
+    const south=touchesSouth&&(!touchesNorth||room.label[1]<(positions.y0+positions.y1)/2),north=touchesNorth&&!south;
+    if(!south&&!north)return null;
+    const roomKey=floor+'-R'+room.id;
+    const existing=balconyRecords()[roomKey+'-balcony'];
+    if(existing)return existing;
+    const depth=1350;
+    const y0=south?bounds.y0:bounds.y1-depth,y1=y0+depth;
+    const areas=roomCutAreas(floor,room).map(a=>({...a,y0:Math.max(a.y0,y0),y1:Math.min(a.y1,y1)})).filter(a=>a.y1>a.y0);
+    const area=areas.reduce((sum,a)=>sum+(a.x1-a.x0)*(a.y1-a.y0)/1e6,0);
+    if(area<1.5||room.area-area<3)return null;
+    const doorY=south?y1:y0,grid=floorParts(floor,'柱子').map(region)
+      .filter(p=>south?p.y0<positions.y0+2000:p.y1>positions.y1-350);
+    const guideX=[...new Set(grid.map(p=>Math.round((p.x0+p.x1)/100)*50))];
+    const doorBands=[];
+    for(let x=bounds.x0;x<bounds.x1;x+=roomStep){
+      if(!insideAreas(areas,x+25,doorY+(south?-25:25)))continue;
+      const last=doorBands.at(-1);
+      if(last&&last.x1===x&&!guideX.includes(x))last.x1=x+roomStep;
+      else doorBands.push({x0:x,x1:x+roomStep});
+    }
+    const doors=doorBands.filter(d=>d.x1-d.x0>=900);
+    if(!doors.length)return null;
+    const longest=doors.reduce((a,b)=>a.x1-a.x0>=b.x1-b.x0?a:b);
+    return {floor,roomKey,key:roomKey+'-balcony',south,y0,y1,doorY,doors,areas,area,x0:bounds.x0,x1:bounds.x1,
+      label:[(longest.x0+longest.x1)/2,doorY+(south?-380:380)]};
+  }
+  function balconyMovementMask(floor,item){
+    const plan=roomPlan(floor),balconies=balconiesForFloor(floor);
+    if(!balconies.length)return furnitureRoomMask(plan);
+    const baseCells=plan.baseCells.slice(),own=balconies.find(entry=>entry.key===item.key);
+    for(let i=0;i<baseCells.length;i++){
+      if(!baseCells[i])continue;
+      const x=1025+(i%roomNX)*roomStep,y=1025+Math.floor(i/roomNX)*roomStep;
+      if(own?!insideAreas(own.areas,x,y):balconies.some(entry=>Math.abs(y-entry.doorY)<70&&entry.doors.some(d=>x>=d.x0&&x<=d.x1)))baseCells[i]=0;
+    }
+    return furnitureRoomMask({baseCells});
+  }
+  function addRoomBalcony(floor,room){
+    const zone=balconyZone(floor,room);
+    if(!zone){msg('请选择靠南或靠北外墙的房间');return false}
+    if(balconyRecords()[zone.key])return false;
+    const plan=roomPlan(floor),baseCells=plan.baseCells.map((value,i)=>value&&insideAreas(zone.areas,1025+(i%roomNX)*roomStep,1025+Math.floor(i/roomNX)*roomStep));
+    const mask=furnitureRoomMask({baseCells}),old=fixturesForFloor(floor),items=[],moves=[];
+    const overlaps=item=>zone.areas.some(a=>{
+      const frame=furnitureFrame(item);
+      return item.x-frame.halfX<a.x1&&item.x+frame.halfX>a.x0&&item.y-frame.halfY<a.y1&&item.y+frame.halfY>a.y0;
+    });
+    const interior=furnishingMask(floor,roomZone(floor,room));
+    for(const item of old.filter(overlaps)){
+      if(item.key!==zone.roomKey||item.diningSet)continue;
+      const target={x:item.x,y:zone.doorY+(zone.south?1:-1)*(furnitureFrame(item).halfY+130)};
+      const moved=searchFurniturePosition(roomZone(floor,room),[item],target,entry=>!overlaps(entry)&&
+        furnitureFitsRoom(interior,entry,entry.x,entry.y)&&clearsDoorSwing(floor,entry)&&old.every(other=>{
+          const occupied=moves.find(move=>move.id===other.id)||other;
+          return other.id===entry.id||furnitureSeparate(entry,occupied,40);
+        }));
+      if(moved)moves.push(moved);
+    }
+    const occupied=old.filter(item=>!moves.some(move=>move.id===item.id));
+    const [plantW,plantD]=M.dxfFurniture?.planter?.size||[420,480];
+    for(const [type,w,d,h,ratio] of [['chair',...chairSize,470,.38],['planter',plantW,plantD,560,.82],['chair',...chairSize,470,.64],['planter',plantW,plantD,560,.12]]){
+      const desired={x:zone.x0+(zone.x1-zone.x0)*ratio,y:zone.doorY+(zone.south?-810:810)};
+      const item=searchFurniturePosition(zone,[{type,w,d,h,side:zone.south?'S':'N',savedGeometry:true}],desired,entry=>
+        furnitureFitsRoom(mask,entry,entry.x,entry.y)&&[...occupied,...items].every(other=>furnitureSeparate(entry,other,60)));
+      if(item)items.push({...item,id:zone.key+'@'+items.length,key:zone.key});
+    }
+    if(!items.some(item=>item.type==='chair')||!items.some(item=>item.type==='planter')){msg('阳台带内没有足够位置放椅子和植物，请先挪开靠窗家具');return false}
+    const oldPositions={};
+    snapshot();
+    for(const item of moves){
+      const previous=furnitureOverrides()[item.id];
+      oldPositions[item.id]={before:previous??null,x:item.x,y:item.y};
+      furnitureOverrides()[item.id]={...previous,x:item.x,y:item.y};
+    }
+    balconyRecords()[zone.key]={...zone,items,oldPositions};
+    save();draw();msg('已添加阳台');return true;
+  }
+  function drawAddedBalconies(b,floor){
+    for(const entry of balconiesForFloor(floor)){
+      for(const a of entry.areas)poly([[a.x0,a.y0],[a.x1,a.y0],[a.x1,a.y1],[a.x0,a.y1]],b,'rgba(210,224,196,.34)',null);
+      for(const door of entry.doors){
+        const {x0,x1}=door,mid=(x0+x1)/2,y=entry.doorY;
+        const track=(a,c,offset,color,width)=>line(point([a,y+offset],b),point([c,y+offset],b),color,width);
+        track(x0,x1,0,'#8ab8c5',1.7);
+        track(x0,mid+55,-36,'#587d75',1);track(mid-55,x1,36,'#587d75',1);
+      }
+    }
+  }
+  let balconyMeshKey='',balconyMesh=[];
+  function balconyDoorParts(){
+    const key=Object.values(balconyRecords()).map(({key,doorY,doors})=>JSON.stringify([key,doorY,doors])).join('|');
+    if(key===balconyMeshKey)return balconyMesh;
+    balconyMeshKey=key;
+    balconyMesh=Object.values(balconyRecords()).flatMap(entry=>entry.doors.flatMap(({x0,x1},i)=>{
+      const base=starts[entry.floor-1]+50,y=entry.doorY,center=(x0+x1)/2;
+      const panel=(name,layer,a,b,offset,low=30,high=2100)=>({...bathWallBox(entry.key+'-door-'+i+name,entry.floor,a,y+offset,base+low,b,y+offset+26,base+high),layer});
+      return [panel('l','玻璃',x0,center+45,-29),panel('r','玻璃',center-45,x1,3),
+        ...[x0,center-19,x1-38].map((x,n)=>panel('post'+n,'窗框',x,x+38,-13)),
+        panel('bottom','窗框',x0,x1,-13,0,35),panel('top','窗框',x0,x1,-13,2100,2140)];
+    }));
+    return balconyMesh;
+  }
   const furnitureOverrides=()=>state.modelFurnitureOverrides||(state.modelFurnitureOverrides={});
   const addedFurniture=()=>state.modelAddedFurniture||(state.modelAddedFurniture={});
   const fixedRoomFurniture=()=>state.modelFixedRoomFurniture||(state.modelFixedRoomFurniture={});
   function furnishingMask(floor,zone){
     const plan=roomPlan(floor);
-    if(!zone.id.startsWith('BATH'))return furnitureRoomMask(plan,zone.roomId);
+    if(!zone.id.startsWith('BATH')){
+      const balcony=balconyRecords()[floor+'-'+zone.id+'-balcony'];
+      if(!balcony)return furnitureRoomMask(plan,zone.roomId);
+      const labels=plan.labels.map((id,i)=>id===zone.roomId&&insideAreas(balcony.areas,1025+(i%roomNX)*roomStep,1025+Math.floor(i/roomNX)*roomStep)?-1:id);
+      return furnitureRoomMask({labels},zone.roomId);
+    }
     // Recessed floor surfaces are drawn from CAD separately from the slab mesh.
     // Rebuild their usable cells from the surveyed footprint and actual blockers.
     const baseCells=plan.baseCells.slice(),cut=starts[floor-1]+1200;
@@ -1604,8 +1737,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function fixturesForFloor(floor){
     const assigned=Object.entries(uses()).filter(([key])=>key.startsWith(floor+'-'));
     const additions=Object.values(addedFurniture()).filter(item=>item.floor===floor);
-    if(!assigned.length&&!additions.length)return [];
-    const key=floor+'|'+roomPlan(floor).key+'|'+JSON.stringify(assigned)+'|'+JSON.stringify(layoutChoices())+'|'+JSON.stringify(furnitureOverrides())+'|'+JSON.stringify(additions)+'|'+JSON.stringify(fixedRoomFurniture());
+    const terraces=balconiesForFloor(floor);
+    if(!assigned.length&&!additions.length&&!terraces.length)return [];
+    const key=floor+'|'+roomPlan(floor).key+'|'+JSON.stringify(assigned)+'|'+JSON.stringify(layoutChoices())+'|'+JSON.stringify(furnitureOverrides())+'|'+JSON.stringify(additions)+'|'+JSON.stringify(fixedRoomFurniture())+'|'+JSON.stringify(terraces);
     if(floorFixtureCache.has(key))return floorFixtureCache.get(key);
     const items=[];
     for(const zone of floorZones(floor)){
@@ -1644,6 +1778,10 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const x=override.x??item.x,y=override.y??item.y;
       const room=roomAtExact(floor,x,y);
       items.push(fixtureAtTurn({...item,x,y,side:item.side||'N',key:room?floor+'-R'+room.id:null},override.rotation||0));
+    }
+    for(const terrace of terraces)for(const item of terrace.items){
+      const edit=furnitureOverrides()[item.id]||{};
+      if(!edit.removed)items.push(fixtureAtTurn({...item,x:edit.x??item.x,y:edit.y??item.y},edit.rotation||0));
     }
     for(const old of floorFixtureCache.keys())if(old.startsWith(floor+'|'))floorFixtureCache.delete(old);
     for(const item of items){
@@ -1809,6 +1947,11 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function drawOrthogonalFurniture(item,b){
     const color=selectedFurnitureId===item.id||(item.diningSet&&selectedDiningSet===item.key)?'#cc7755':'#65836e';
+    if(item.type==='shower'&&item.wallMounted){
+      const normal={N:[0,1],S:[0,-1],E:[1,0],W:[-1,0]}[item.side]||[0,1];
+      const p=point([item.x,item.y],b),q=point([item.x+normal[0]*145,item.y+normal[1]*145],b);
+      line(p,q,color,1.3);ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fillStyle=planFurnitureFill;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=.9;ctx.stroke();return;
+    }
     if(item.type==='toilet'&&!M.dxfFurniture?.toilet){drawToiletPlan(item,b,color);return}
     if(item.type==='roundTable'&&!M.dxfFurniture?.roundTable){
       const center=point([item.x,item.y],b),edge=point([item.x+item.w/2,item.y-item.d/2],b);
@@ -2171,7 +2314,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const item=fixturesForFloor(currentFloor).find(f=>f.id===selectedFurnitureId);
       if(!item)return null;
       const members=furnitureGroup(item),center=members.find(f=>f.type==='table'||f.type==='roundTable')||item;
-      return {item,members,center,mask:furnitureRoomMask(roomPlan(currentFloor))};
+      return {item,members,center,mask:balconyMovementMask(currentFloor,item)};
     };
     furnitureRotateButton.onclick=()=>{
       const selection=rotationSelection();
@@ -2262,7 +2405,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const p=planWorldAt(event.clientX,event.clientY);if(!p)return;
       const item=fixturesForFloor(currentFloor).find(value=>value.id===press.itemId);
       if(!item)return;
-      press.floorMask??=furnitureRoomMask(roomPlan(currentFloor));
+      press.floorMask??=balconyMovementMask(currentFloor,item);
       const members=furnitureGroup(item);
       const next=moveFurnitureGroup(press.floorMask,item,{x:p.x-press.dx,y:p.y-press.dy},members);
       if(next.x===item.x&&next.y===item.y)return;
@@ -2330,6 +2473,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     for(const p of floorParts(floor,'MESH'))solidFootprint(p,b,'#779588','#486858',.7);
     for(const p of floorParts(floor,'外立面')){let seg=section(p,z);for(let i=0;i+1<seg.length;i+=2)line(point(seg[i],b),point(seg[i+1],b),'#738c75',1.1)}
     drawPlanGlazing(b,floor,z);
+    drawAddedBalconies(b,floor);
     drawElevatorMark(b);
     drawElevatorLeftOpening(b);
     drawPlanDoors(b,floor);
@@ -2370,16 +2514,25 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function drawFunctionLabels(b,floor,floorItems,interactive=true){
     const placedLabels=[];
+    const balconies=balconiesForFloor(floor);
+    for(const balcony of balconies){
+      const q=point(balcony.label,b),title='阳台 · '+balcony.area.toFixed(1)+'㎡';
+      ctx.save();ctx.font='600 9px sans-serif';ctx.textAlign='center';
+      const width=ctx.measureText(title).width+10,rect={x0:q.x-width/2,x1:q.x+width/2,y0:q.y-7,y1:q.y+7};
+      ctx.fillStyle='#fffdf5';ctx.beginPath();ctx.roundRect(rect.x0,rect.y0,width,14,5);ctx.fill();ctx.fillStyle='#315b3d';ctx.fillText(title,q.x,q.y+3);ctx.restore();
+      placedLabels.push(rect);
+      if(interactive)planFunctionLabelHits.push({key:balcony.key,kind:'balcony',room:null,rect});
+    }
     const plan=roomPlan(floor);
     const zonedFunctions=floorZones(floor).filter(zone=>uses()[zone.voidKey||floor+'-'+zone.id]);
     const recessed=zonedFunctions.filter(zone=>zone.id.startsWith('BATH'));
-    const reserved=recessed.map(zone=>({x0:zone.x0,x1:zone.x1,y0:zone.y0,y1:zone.y1}));
+    const reserved=[...recessed,...balconies.flatMap(balcony=>balcony.areas)];
     const orderedZones=[...recessed,...zonedFunctions.filter(zone=>!recessed.includes(zone))];
     for(const zone of orderedZones){
       const key=zone.voidKey||floor+'-'+zone.id,kind=uses()[key];
       const room=zone.roomId===undefined?null:plan.rooms[zone.roomId];
       const at=groundRoomDefaults[kind]?.anchor||zone.label||room?.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
-      const area=room?.area??(zone.areas?.length?zone.areas.reduce((sum,a)=>sum+(a.x1-a.x0)*(a.y1-a.y0),0):
+      const area=room?room.area-balconies.filter(balcony=>balcony.roomKey===key).reduce((sum,balcony)=>sum+balcony.area,0):(zone.areas?.length?zone.areas.reduce((sum,a)=>sum+(a.x1-a.x0)*(a.y1-a.y0),0):
         (zone.x1-zone.x0)*(zone.y1-zone.y0))/1e6;
       const title=kind==='void'?'楼板掏空':functionLabel(kind),detail='约 '+area.toFixed(1)+'㎡';
       const compact=kind==='toilet',height=compact?30:35,topOffset=compact?21:24;
@@ -2559,7 +2712,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function renderModelGL(w,h){
     if(modelTransition)return false;
     const frameKey=[w,h,modelFloorCount,azimuth,elevation,zoom3d,pan3dX,pan3dY,explodeProgress,
-      JSON.stringify(excluded()),JSON.stringify(voidRecords()),JSON.stringify(customPartitions())].join('|');
+      JSON.stringify(excluded()),JSON.stringify(voidRecords()),JSON.stringify(customPartitions()),JSON.stringify(balconyRecords())].join('|');
     if(depthCanvas&&depthGL&&!depthGL.isContextLost()&&frameKey===cached3dFrameKey){ctx.drawImage(depthCanvas,0,0,w,h);return true}
     try{
       if(!depthGL){
@@ -2586,7 +2739,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const colors={};for(const [layer,material] of Object.entries(C))colors[layer]=material.map(parseColor);
       const customWallColors=customWallStyle.model.map(parseColor);
       const push=(array,raw,fi,color,offset)=>{let v=norm(raw,fi),p=project(v,w,h,fi),z=Math.max(-.96,Math.min(.96,-cameraDepth(v)/3+offset));array.push(p.x*2/w-1,1-p.y*2/h,z,...color)};
-      for(const part of M.parts){
+      for(const part of [...M.parts,...balconyDoorParts()]){
         if(!slabHoles.has(part.floor)||excluded()[part.id])continue;
         const fi=part.floor-1,layer=part.layer,material=part.customPartition?customWallColors:(colors[layer]||colors['外立面']),offset=bias[layer]||0,transparent=material[0][3]<.99;
         for(const f of part.f){let target=layer==='分隔墙'?partitionFaces:transparent?translucent:opaque;
@@ -2618,7 +2771,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
     for(const triangle of [[a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca]])addFacadeTriangles(triangle,fi,material,layer,add);
   }
-  function draw3dModel(w,h){ctx.fillStyle='#f3efdf';ctx.fillRect(0,0,w,h);ground(w,h);leaderHits=[];let usedDepth=renderModelGL(w,h);if(!usedDepth){let faces=[];const priority={'分隔墙':0,'玻璃':1,'窗框':6,'遮阳':2,'外立面':3,'外墙2':3,'MESH':4,'楼板':4,'梁':5,'柱子':7},add=(raw,fi,c,layer)=>{let v=raw.map(q=>norm(q,fi)),center=v.reduce((s,q)=>[s[0]+q[0],s[1]+q[1],s[2]+q[2]],[0,0,0]).map(q=>q/v.length);faces.push({v,c,fi,priority:priority[layer]??3,depth:cameraDepth(center),kind:'face'})};const slabHoles=new Map(visibleModelFloors().map(floor=>[floor,voidZonesForFloor(floor)]));for(const p of M.parts){if(excluded()[p.id])continue;let fi=p.floor-1;if(!slabHoles.has(p.floor))continue;let c=p.customPartition?customWallStyle.model:(C[p.layer]||C['外立面']);for(const f of p.f){const polygons=p.layer==='楼板'?visibleSlabPolys(f.map(i=>p.v[i]),p.floor,slabHoles.get(fi+1)):[f.map(i=>p.v[i])];for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++){const triangle=[polygon[0],polygon[j],polygon[j+1]];if(explodeProgress<.15&&['外立面','外墙2','柱子'].includes(p.layer))addFacadeTriangles(triangle,fi,c,p.layer,add);else add(triangle,fi,c,p.layer)}}for(const e of p.e||[]){if(!['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','外墙2'].includes(p.layer))continue;let a=p.v[e[0]],b=p.v[e[1]];if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<(p.layer==='窗框'?90:220))continue;let v=e.map(i=>norm(p.v[i],fi)),center=v[0].map((q,i)=>(q+v[1][i])/2);faces.push({v,c,fi,priority:priority[p.layer]??3,depth:cameraDepth(center)+.0001,kind:'edge'})}}
+  function draw3dModel(w,h){ctx.fillStyle='#f3efdf';ctx.fillRect(0,0,w,h);ground(w,h);leaderHits=[];let usedDepth=renderModelGL(w,h);if(!usedDepth){let faces=[];const priority={'分隔墙':0,'玻璃':1,'窗框':6,'遮阳':2,'外立面':3,'外墙2':3,'MESH':4,'楼板':4,'梁':5,'柱子':7},add=(raw,fi,c,layer)=>{let v=raw.map(q=>norm(q,fi)),center=v.reduce((s,q)=>[s[0]+q[0],s[1]+q[1],s[2]+q[2]],[0,0,0]).map(q=>q/v.length);faces.push({v,c,fi,priority:priority[layer]??3,depth:cameraDepth(center),kind:'face'})};const slabHoles=new Map(visibleModelFloors().map(floor=>[floor,voidZonesForFloor(floor)]));for(const p of [...M.parts,...balconyDoorParts()]){if(excluded()[p.id])continue;let fi=p.floor-1;if(!slabHoles.has(p.floor))continue;let c=p.customPartition?customWallStyle.model:(C[p.layer]||C['外立面']);for(const f of p.f){const polygons=p.layer==='楼板'?visibleSlabPolys(f.map(i=>p.v[i]),p.floor,slabHoles.get(fi+1)):[f.map(i=>p.v[i])];for(const polygon of polygons)for(let j=1;j+1<polygon.length;j++){const triangle=[polygon[0],polygon[j],polygon[j+1]];if(explodeProgress<.15&&['外立面','外墙2','柱子'].includes(p.layer))addFacadeTriangles(triangle,fi,c,p.layer,add);else add(triangle,fi,c,p.layer)}}for(const e of p.e||[]){if(!['柱子','梁','楼板','窗框','遮阳','电梯井','栏杆','坡道','外墙2'].includes(p.layer))continue;let a=p.v[e[0]],b=p.v[e[1]];if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<(p.layer==='窗框'?90:220))continue;let v=e.map(i=>norm(p.v[i],fi)),center=v[0].map((q,i)=>(q+v[1][i])/2);faces.push({v,c,fi,priority:priority[p.layer]??3,depth:cameraDepth(center)+.0001,kind:'edge'})}}
     faces.sort((a,b)=>Math.abs(a.depth-b.depth)<.002?a.priority-b.priority:a.depth-b.depth);for(const f of faces){ctx.save();if(modelTransition&&f.fi!==modelTransition.floor-1)ctx.globalAlpha=1-modelTransition.progress*.94;ctx.beginPath();f.v.forEach((v,i)=>{let q=project(v,w,h,f.fi);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});if(f.kind==='edge'){ctx.strokeStyle=f.c[1];ctx.lineWidth=.75;ctx.stroke()}else{ctx.closePath();ctx.fillStyle=f.c[0];ctx.fill()}ctx.restore()}
     }
     if(explodeProgress<=.15||modelTransition)return;
@@ -2778,18 +2931,33 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const px=(x-r.left-r.width/2-planPanX)/planZoom+r.width/2;
     const py=(y-r.top-r.height/2-planPanY)/planZoom+r.height/2;
     for(const hit of planFunctionLabelHits){
-      if(!uses()[hit.key])continue;
+      if(!uses()[hit.key]&&!balconyRecords()[hit.key])continue;
       const a=hit.rect,margin=5/planZoom;
       if(px>=a.x0-margin&&px<=a.x1+margin&&py>=a.y0-margin&&py<=a.y1+margin)
         return {key:hit.key,kind:hit.kind,room:hit.room};
     }
     if(!includeFloor||!world||furnitureHit(world.x,world.y))return null;
+    const balcony=balconiesForFloor(currentFloor).find(entry=>insideAreas(entry.areas,world.x,world.y));
+    if(balcony)return {key:balcony.key,kind:'balcony',room:null};
     const bath=bathFromPointer(x,y),room=roomAtExact(currentFloor,world.x,world.y);
     const keys=[bath&&currentFloor+'-'+bath.id,room&&currentFloor+'-R'+room.id];
     const key=keys.find(candidate=>candidate&&uses()[candidate]);
     return key?{key,kind:uses()[key],room}:null;
   }
   function removeAssignedFunction(target){
+    if(target.kind==='balcony'&&balconyRecords()[target.key]){
+      snapshot();
+      const record=balconyRecords()[target.key];
+      for(const item of record.items)delete furnitureOverrides()[item.id];
+      for(const [id,{before,x,y}] of Object.entries(record.oldPositions||{})){
+        const edit=furnitureOverrides()[id];
+        if(edit?.x!==x||edit.y!==y||edit.removed)continue;
+        const restored={...edit};delete restored.x;delete restored.y;
+        for(const axis of ['x','y'])if(before?.[axis]!==undefined)restored[axis]=before[axis];
+        if(Object.keys(restored).length)furnitureOverrides()[id]=restored;else delete furnitureOverrides()[id];
+      }
+      delete balconyRecords()[target.key];save();draw();return true;
+    }
     const stored=uses()[target.key];if(!stored)return false;
     snapshot();
     const remaining=stored===target.kind?[]:functionKinds(stored).filter(kind=>kind!==target.kind);
@@ -2896,6 +3064,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const bath=chosenBath||(!room&&activeZone?.startsWith(currentFloor+'-BATH')?depressedZones.find(z=>activeZone===currentFloor+'-'+z.id):null);
     if(!room&&!bath){msg('先点击房间，或将功能拖到房间内');return}
     const floor=currentFloor;
+    if(kind==='balcony')return addRoomBalcony(floor,room);
+    if(kind==='void'&&room&&balconiesForFloor(floor).some(entry=>entry.roomKey===floor+'-R'+room.id)){msg('请先取消阳台，再掏空楼板');return}
     let zone=bath||(kind==='toilet'?bathroomZoneForRoom(floor,room):roomZone(floor,room));
     if(!zone){msg('厕所请放在2F以上的降板区');return}
     const key=floor+'-'+zone.id;
@@ -3232,7 +3402,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     restoreButton.hidden=!inPlan||!planAction||editMenu==='addFunction'||!hasRemovedWalls();
     document.getElementById('model-save-demo').hidden=!inPlan||!planAction||!!editMenu||![2,3,4].includes(currentFloor);
     restoreButton.setAttribute('aria-pressed',String(planAction==='restore'));
-    contextMenu.hidden=!inPlan||!['options','furniture','placed','replace','wall','void','replaceVoid','addFunction','combine'].includes(editMenu);
+    contextMenu.hidden=!inPlan||!['options','furniture','placed','replace','wall','void','replaceVoid','addFunction','combine','balcony'].includes(editMenu);
     menuBackdrop.hidden=contextMenu.hidden;
     contextMenu.classList.toggle('function-picker',editMenu==='addFunction');
     menuBackdrop.classList.toggle('room-focused',!!(menuAnchor?.key||menuAnchor?.zone));
@@ -3340,14 +3510,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function openPlacedFunctionMenu(target,clientX,clientY,menu='placed'){
     const zones=floorZones(currentFloor);
-    const zone=target.kind==='void'?zones.find(z=>z.voidKey===target.key):zones.find(z=>currentFloor+'-'+z.id===target.key);
+    const terrace=target.kind==='balcony'?balconyRecords()[target.key]:null;
+    const zone=terrace||(target.kind==='void'?zones.find(z=>z.voidKey===target.key):zones.find(z=>currentFloor+'-'+z.id===target.key));
     if(!zone)return false;
     const room=zone.roomId===undefined?null:roomPlan(currentFloor).rooms[zone.roomId];
     const [x,y]=room?.label||zone.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
     setPlanAction('add');
-    editMenu=target.kind==='void'?'void':menu;
+    editMenu=terrace?'balcony':target.kind==='void'?'void':menu;
     menuAnchor={point:{x,y},room,zone,key:target.key,clientX,clientY};
-    if(room)selectRoom(room,false);else if(target.kind==='void'){activeZone=target.key;draw()}else selectBathZone(zone,false);
+    if(room)selectRoom(room,false);else if(terrace||target.kind==='void'){activeZone=target.key;draw()}else selectBathZone(zone,false);
     renderPlanMenu();
     return true;
   }
@@ -3554,7 +3725,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     applyRecoveredDemoFloors(defaultLayout);
     const cleanedPartitions=removeDemoPartitionRemnants(defaultLayout);
     applyGroundFloorDefaults(defaultLayout);
-    if(needsDemoRecovery||((needsMigration||cleanedPartitions)&&defaultLayout===saved)){
+    const needsEastBathDefaults=refreshEastBathDefaults(defaultLayout);
+    if(needsEastBathDefaults||needsDemoRecovery||((needsMigration||cleanedPartitions)&&defaultLayout===saved)){
       try{localStorage.setItem(defaultLayoutKey,JSON.stringify(defaultLayout))}catch{}
     }
   }
@@ -4004,14 +4176,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     renderPlanMenu=()=>{
       const addingFunction=editMenu==='addFunction';
       const removingWall=editMenu==='wall';
-      const options=editMenu==='furniture'
+      const canAddBalcony=!!balconyZone(currentFloor,menuAnchor?.room)&&!balconyRecords()[menuAnchor?.key+'-balcony'];
+      const options=editMenu==='balcony'?[['clear','取消阳台']]:editMenu==='furniture'
         ?looseFurnitureTypes.map(type=>[type,type==='bedSingle'?'单人床 · 1.2 米':type==='bed'?'双人床 · 1.6 米':furnitureNames[type]])
         :removingWall?[['remove','取消隔墙']]
         :editMenu==='void'?[['replaceVoid','换一种功能'],['clear','取消']]
-        :editMenu==='replaceVoid'?Object.entries(labels).filter(([kind])=>kind!=='void'&&kind!=='toilet')
-        :editMenu==='placed'?[...(groundRoomDefaults[uses()[menuAnchor.key]]?[]:[['layout','换一种摆法']]),['replace','换一种功能'],...(canAddRoomFunction(menuAnchor)?[['combine','叠加功能']]:[]),['furniture','定制家具'],['clear','取消功能']]
-        :editMenu==='combine'?Object.entries(labels).filter(([kind])=>publicFunctions.has(kind)&&!functionKinds(uses()[menuAnchor.key]).includes(kind))
-        :(editMenu==='replace'||addingFunction)?Object.entries(labels).filter(([kind])=>menuAnchor.room?kind!=='toilet'||!!bathroomZoneForRoom(currentFloor,menuAnchor.room):['toilet','storage','kitchen'].includes(kind))
+        :editMenu==='replaceVoid'?Object.entries(labels).filter(([kind])=>kind!=='void'&&kind!=='toilet'&&kind!=='balcony')
+        :editMenu==='placed'?[...(groundRoomDefaults[uses()[menuAnchor.key]]?[]:[['layout','换一种摆法']]),['replace','换一种功能'],...((canAddRoomFunction(menuAnchor)||canAddBalcony)?[['combine','叠加功能']]:[]),['furniture','定制家具'],['clear','取消功能']]
+        :editMenu==='combine'?Object.entries(labels).filter(([kind])=>kind==='balcony'?canAddBalcony:canAddRoomFunction(menuAnchor)&&publicFunctions.has(kind)&&!functionKinds(uses()[menuAnchor.key]).includes(kind))
+        :(editMenu==='replace'||addingFunction)?Object.entries(labels).filter(([kind])=>menuAnchor.room?kind==='balcony'?addingFunction&&canAddBalcony:kind!=='toilet'||!!bathroomZoneForRoom(currentFloor,menuAnchor.room):['toilet','storage','kitchen'].includes(kind))
         :[['furniture','添加家具']];
       contextMenu.replaceChildren();
       contextMenu.classList.toggle('function-picker',addingFunction);
@@ -4046,7 +4219,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
             return;
           }
           if(value==='clear'){
-            const {key,room}=menuAnchor,kind=uses()[key];
+            const {key,room}=menuAnchor,kind=editMenu==='balcony'?'balcony':uses()[key];
             if(removeAssignedFunction({key,kind,room})){
               setPlanAction('add');
               msg('已取消'+functionLabel(kind)+'功能');

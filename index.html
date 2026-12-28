@@ -20,7 +20,8 @@
 #model-plan-actions .rotating-plus::before,#model-plan-actions .rotating-plus::after{border-radius:0}
 #model-plan-actions [data-action="remove"] .rotating-plus{width:31px;height:31px;rotate:45deg}
 .top .brand .brand-plus,#studioSplash .rotating-plus{--plus-stroke:1.9px}
-.top .brand .brand-plus{width:25px;height:25px;margin-left:8px;color:#a3a39c;pointer-events:none}
+.top .brand .brand-plus{width:25px;height:25px;margin-left:2px;transform:translateY(-7px);color:#a3a39c;pointer-events:none}
+@media(max-width:700px){.top .brand .brand-plus{transform:translateY(-5px);margin-left:0}}
 #studioSplash .rotating-plus{position:absolute;left:50%;top:calc(50% + 43px);width:36px;height:36px;color:#73736e;opacity:0;transform:translate(-50%,-50%)}
 #studioSplash.logo-lift img{animation:studioLogoLift .66s cubic-bezier(.36,.02,.28,1) both;transition:opacity .36s ease-in-out}
 @keyframes studioLogoLift{from{transform:translateY(0)}to{transform:translateY(-28px)}}
@@ -2315,7 +2316,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const width=sizeBadge.offsetWidth;
     const other=fixturesForFloor(currentFloor).filter(f=>!members.includes(f)).map(bounds);
     const stageRect=stage.getBoundingClientRect();
-    const controls=Array.from(document.querySelectorAll('.area-card,#undoProminent,#model-plan-actions,#model-plan-restore,#planBack,#model-save-demo,#model-edit-guide button')).map(el=>el.getBoundingClientRect())
+    const controls=Array.from(document.querySelectorAll('.area-card,#undoProminent,#model-plan-actions,#model-plan-restore,#planBack,#plan-style,#model-save-demo,#model-edit-guide button')).map(el=>el.getBoundingClientRect())
       .filter(q=>q.width&&q.height).map(q=>({l:q.left-stageRect.left,t:q.top-stageRect.top,r:q.right-stageRect.left,b:q.bottom-stageRect.top}));
     const pos=chooseToolPosition(w,h,width,{l,r,t,b:bottom},other,controls);
     for(const [button,dx,dy] of [[sizeBadge,0,0],[furnitureRotateButton,pos.rx,pos.ry],[furnitureDeleteButton,pos.dx,pos.dy]]){
@@ -4930,7 +4931,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
 
       #plan-style{display:none}
       .stage.plan-mode #plan-style{
-        position:absolute;top:12px;left:72px;z-index:5;display:inline-flex;
+        position:absolute;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:23px;z-index:5;display:inline-flex;
         width:44px;height:44px;align-items:center;justify-content:center;padding:0;
         background:#fffdf5;border:1px solid #b8cbb6;border-radius:50%;
         box-shadow:0 3px 12px #30523412;touch-action:manipulation;cursor:pointer;
@@ -4945,7 +4946,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #plan-style[aria-pressed=true] span{transform:rotate(180deg)}
       #plan-style[aria-pressed=true] span::after{opacity:1}
       .stage.plan-mode #plan-style:active{transform:scale(.93)}
-      .iphone-layout .stage.plan-mode #plan-style{top:8px;left:calc(var(--phone-gutter) + 51px)}
+      @media(max-width:700px){.stage.plan-mode #plan-style{left:15px}}
+      .iphone-layout .stage.plan-mode #plan-style{bottom:var(--phone-bottom);left:var(--phone-gutter)}
+      .iphone-layout .main:has(.stage.plan-mode) .workspace>#undoProminent{bottom:calc(var(--phone-bottom) + 54px)}
       .app>.top{transition:background-color .32s cubic-bezier(.4,0,.2,1)}
       .app:has(.stage.plan-mode #plan-style[aria-pressed=true])>.top{background-color:#fff}
       @media(prefers-reduced-motion:reduce){

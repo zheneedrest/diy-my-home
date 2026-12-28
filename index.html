@@ -372,8 +372,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     let rh=Math.min(h*.74,490),rw=rh*8000/11500;if(rw>w*.56){rw=w*.56;rh=rw*11500/8000}return {x:w*.48-rw/2,y:(h-rh)/2,w:rw,h:rh}}
   function point(v,b){return {x:b.x+(v[0]-positions.x0)/8000*b.w,y:b.y+b.h-(v[1]-positions.y0)/11500*b.h}}
-  function line(a,b,color,width=1,dash=[]){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=color==='#858585'?width*.68:width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
-  function poly(v,b,fill,stroke,width=1){ctx.beginPath();v.forEach((q,i)=>{let p=point(q,b);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=stroke==='#858585'?width*.68:width;ctx.stroke()}}
+  function line(a,b,color,width=1,dash=[]){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=color==='#a0a0a0'?width*.68:width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
+  function poly(v,b,fill,stroke,width=1){ctx.beginPath();v.forEach((q,i)=>{let p=point(q,b);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=stroke==='#a0a0a0'?width*.68:width;ctx.stroke()}}
   function section(p,z){const out=[];for(const face of p.f){let vs=face.map(i=>p.v[i]);for(let i=0;i<vs.length;i++){let a=vs[i],b=vs[(i+1)%vs.length],da=a[2]-z,db=b[2]-z;if(da*db<0){let t=-da/(db-da);out.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),z])}else if(Math.abs(da)<1&&Math.abs(db)<1)out.push(a,b)} }return out}
   function hatch(color,bg,grid=false){let tile=document.createElement('canvas');tile.width=tile.height=grid?14:10;let c=tile.getContext('2d');c.fillStyle=bg;c.fillRect(0,0,tile.width,tile.height);c.strokeStyle=color;c.lineWidth=.8;c.beginPath();if(grid){c.moveTo(0,0);c.lineTo(14,0);c.moveTo(0,0);c.lineTo(0,14)}else{c.moveTo(-2,10);c.lineTo(10,-2);c.moveTo(5,15);c.lineTo(15,5)}c.stroke();return ctx.createPattern(tile,'repeat')}
   const footprints=(p)=>{let z=Math.min(...p.v.map(v=>v[2]));return p.f.filter(f=>f.every(i=>Math.abs(p.v[i][2]-z)<3)).map(f=>f.map(i=>p.v[i]))};
@@ -402,7 +402,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     ctx.beginPath();for(const face of faces){face.forEach((v,i)=>{const q=point(v,b);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});ctx.closePath();
       face.forEach((a,i)=>{const c=face[(i+1)%face.length],ka=a[0]+','+a[1],kc=c[0]+','+c[1],key=ka<kc?ka+'|'+kc:kc+'|'+ka,entry=edges.get(key);entry?entry.count++:edges.set(key,{a,c,count:1})})}
     ctx.fillStyle=fill;ctx.fill();
-    if(linePlan && ['#eeeeee','#e7e7e7','#f3f3f3'].includes(fill)){
+    if(linePlan && fill==='#eeeeee'){
       // Draw the cut-face hatch once per perimeter, without mesh diagonals.
       const r=region(p),a=point([r.x0,r.y1],b),c=point([r.x1,r.y0],b);
       const step=Math.max(.5,b.w*95/8000);
@@ -485,8 +485,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function drawElevatorLeftOpening(b){
     poly([[5250,5550],[5620,5550],[5620,6450],[5250,6450]],b,(linePlan?'#fff':'#fbf8ed'),null);
-    line(point([5300,5550],b),point([5600,5550],b),(linePlan?'#666':'#617b6a'),1.2);
-    line(point([5300,6450],b),point([5600,6450],b),(linePlan?'#666':'#617b6a'),1.2);
+    line(point([5300,5550],b),point([5600,5550],b),linePlan?'#000':'#617b6a',linePlan?1.55:1.2);
+    line(point([5300,6450],b),point([5600,6450],b),linePlan?'#000':'#617b6a',linePlan?1.55:1.2);
   }
   function drawBalconyPlan(b,floor){
     const rails=floorParts(floor,'栏杆');
@@ -2047,7 +2047,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     ctx.restore();
   }
   function drawOrthogonalFurniture(item,b){
-    const color=selectedFurnitureId===item.id||(item.diningSet&&selectedDiningSet===diningKey(item))?'#cc7755':linePlan?'#858585':'#65836e';
+    const color=selectedFurnitureId===item.id||(item.diningSet&&selectedDiningSet===diningKey(item))?'#cc7755':linePlan?'#a0a0a0':'#65836e';
     if(item.type==='shower'&&item.wallMounted){
       const normal={N:[0,1],S:[0,-1],E:[1,0],W:[-1,0]}[item.side]||[0,1];
       const p=point([item.x,item.y],b),q=point([item.x+normal[0]*145,item.y+normal[1]*145],b);
@@ -2613,14 +2613,47 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const button = document.createElement('button');
     button.id = 'plan-style';
     button.type = 'button';
-    button.innerHTML = '<span aria-hidden="true"></span><b>黑白线稿</b>';
-    const label = button.querySelector('b');
+    button.innerHTML = '<span aria-hidden="true"></span>';
+    let fade = null;
+    function clearFade(){
+      if(!fade)return;
+      const {frame,animation} = fade;
+      fade = null;
+      animation.onfinish = null;
+      animation.cancel();
+      frame.remove();
+      frame.width = frame.height = 0;
+    }
+    function crossfade(){
+      clearFade();
+      if(!canvas.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      // Keep only the outgoing image for the fade. Leave all interaction on the live canvas.
+      const frame = document.createElement('canvas');
+      const ratio = Math.min(1,Math.sqrt(3000000/(canvas.width*canvas.height)));
+      frame.width = Math.round(canvas.width*ratio);
+      frame.height = Math.round(canvas.height*ratio);
+      const g = frame.getContext('2d');
+      if(!g || !frame.width || !frame.height)return;
+      g.drawImage(canvas,0,0,frame.width,frame.height);
+      frame.setAttribute('aria-hidden','true');
+      frame.style.cssText = 'pointer-events:none;transition:none';
+      canvas.after(frame);
+      const animation = frame.animate([{opacity:1},{opacity:0}],{
+        duration:320,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'
+      });
+      fade = {frame,animation};
+      animation.onfinish = clearFade;
+    }
+    stage.addEventListener('pointerdown',clearFade,true);
+    stage.addEventListener('wheel',clearFade,{passive:true});
     function update(){
       button.setAttribute('aria-pressed',String(linePlan));
-      label.textContent = linePlan ? '彩色平面' : '黑白线稿';
-      button.title = '切换至' + label.textContent;
+      const label = linePlan ? '彩色平面' : '黑白线稿';
+      button.setAttribute('aria-label',label);
+      button.title = '切换至' + label;
     }
     button.onclick = () => {
+      crossfade();
       linePlan = !linePlan;
       update();
       draw();
@@ -2709,7 +2742,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const seg=section(p,z);for(let i=0;i+1<seg.length;i+=2)line(point(seg[i],b),point(seg[i+1],b),(linePlan?'#fafafa':'#f1eee5'),Math.max(3.5,115/8000*b.w));
       if(span<12000000)solidFootprint(p,b,(linePlan?'#fafafa':'#f1eee5'),null,0);
     }
-    for(const p of floorParts(floor,'外墙2'))solidFootprint(p,b,...(linePlan?['#f3f3f3','#303030',1.15]:['#ddc9ad','#92775e',1.25]));
+    for(const p of floorParts(floor,'外墙2'))solidFootprint(p,b,...(linePlan?['#fff','#000',1.5]:['#ddc9ad','#92775e',1.25]));
     if(printing||!wallEditMode){
       for(const p of floorParts(floor,'分隔墙').filter(p=>Math.min(...p.v.map(v=>v[2]))<z))drawPlanPartition(p,b);
     }
@@ -2717,7 +2750,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     for(const layer of ['柱子','电梯井'])for(const p of floorParts(floor,layer)){
       const gray=dimmedColumn&&layer==='柱子';
       if(linePlan){
-        solidFootprint(p,b,'#e7e7e7','#262626',1.2);
+        solidFootprint(p,b,'#fff','#000',1.55);
         continue;
       }
       solidFootprint(p,b,gray?'#aeada7':'#758874',gray?'#64645e':'#435f4a',1.45);
@@ -4888,17 +4921,26 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #plan-style{display:none}
       .stage.plan-mode #plan-style{
         position:absolute;top:12px;left:72px;z-index:5;display:inline-flex;
-        height:44px;align-items:center;justify-content:center;gap:8px;padding:0 13px;
-        background:#fffdf5;color:#285b3f;border:1px solid #b8cbb6;border-radius:14px;
-        box-shadow:0 3px 12px #30523412;touch-action:manipulation;
+        width:44px;height:44px;align-items:center;justify-content:center;padding:0;
+        background:#fffdf5;border:1px solid #b8cbb6;border-radius:50%;
+        box-shadow:0 3px 12px #30523412;touch-action:manipulation;cursor:pointer;
+        transition:background-color .32s,border-color .32s,transform .15s;
       }
-      #plan-style b{font-size:13px;font-weight:600}
-      #plan-style span{width:16px;height:16px;border-radius:50%;border:1px solid #444;
-        background:linear-gradient(115deg,#343434 0 34%,#b8b8b8 34% 65%,white 65%)}
-      .stage.plan-mode #plan-style[aria-pressed=true]{background:white;color:#383838;border-color:#cfcfcf}
-      #plan-style[aria-pressed=true] span{border-color:#557863;background:linear-gradient(115deg,#427759 0 34%,#f6d9a3 34% 65%,#c57d6e 65%)}
-      #plan-style:active{transform:scale(.97)}
-      .iphone-layout .stage.plan-mode #plan-style{top:8px;left:calc(var(--phone-gutter) + 51px);padding:0 10px}
+      #plan-style span{position:relative;width:24px;height:24px;border-radius:50%;pointer-events:none;
+        background:linear-gradient(120deg,#383838 50%,white 50%);box-shadow:inset 0 0 0 1px #444;
+        transition:transform .36s cubic-bezier(.32,0,.2,1)}
+      #plan-style span::after{content:'';position:absolute;inset:0;border-radius:50%;opacity:0;
+        background:linear-gradient(120deg,#48725a 34%,#f1cd83 34% 66%,#c8725d 66%);transition:opacity .32s}
+      .stage.plan-mode #plan-style[aria-pressed=true]{background:white;border-color:#d0d0d0}
+      #plan-style[aria-pressed=true] span{transform:rotate(180deg)}
+      #plan-style[aria-pressed=true] span::after{opacity:1}
+      .stage.plan-mode #plan-style:active{transform:scale(.93)}
+      .iphone-layout .stage.plan-mode #plan-style{top:8px;left:calc(var(--phone-gutter) + 51px)}
+      .app>.top{transition:background-color .32s cubic-bezier(.4,0,.2,1)}
+      .app:has(.stage.plan-mode #plan-style[aria-pressed=true])>.top{background-color:#fff}
+      @media(prefers-reduced-motion:reduce){
+        .app>.top,.stage.plan-mode #plan-style,#plan-style span,#plan-style span::after{transition:none}
+      }
       @media print{
         .stage.plan-mode #plan-style{display:none!important}
         #plan-print-sheet.line-print header,#plan-print-sheet.line-print .print-scale{filter:grayscale(1)}

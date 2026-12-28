@@ -4853,11 +4853,11 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #model-plan-actions>[data-action=add].drop-hover{outline-width:4px}
       #model-plan-actions>[data-action=remove].drop-hover{transform:scale(1.12);outline-width:4px}
       #model-plan-actions>[data-action=remove]:not(.drop-ready){display:none}
-      #model-plan-actions>[data-action=add]{transform:none;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:999px;transition:background-color .24s ease,width .29s cubic-bezier(.22,.78,.22,1),height .29s ease,gap .24s ease,padding .24s ease}
-      #model-plan-actions>[data-action=add]:not([aria-pressed=true]){display:flex;align-items:center;justify-content:center;gap:11px;width:122px;min-width:0;height:70px;padding:0 20px;border-radius:999px;font-size:19px;font-weight:700}
-      #model-plan-actions>[data-action=add] .plan-edit-label{white-space:nowrap;overflow:hidden;max-width:46px;transition:max-width .28s cubic-bezier(.22,.78,.22,1),opacity .16s ease .07s}
-      #model-plan-actions>[data-action=add][aria-pressed=true] .plan-edit-label{opacity:0;max-width:0;transition-delay:0s}
-      #model-plan-actions>[data-action=add][aria-pressed=true]{gap:0;min-width:0;padding:0}
+      #model-plan-actions>[data-action=add]{font-size:19px;transform:none;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:999px;transition:background-color .24s ease,width .29s cubic-bezier(.22,.78,.22,1),height .29s ease,gap .24s ease,padding .24s ease}
+      #model-plan-actions>[data-action=add]:not([aria-pressed=true]){display:flex;align-items:center;justify-content:center;gap:11px;width:122px;min-width:0;height:70px;padding:0 20px;border-radius:999px;font-weight:700}
+      #model-plan-actions>[data-action=add] .plan-edit-label{flex:none;white-space:nowrap;overflow:hidden;max-width:46px;transition:max-width .26s cubic-bezier(.22,.78,.22,1),opacity .12s ease .17s}
+      #model-plan-actions>[data-action=add][aria-pressed=true] .plan-edit-label{opacity:0;max-width:0;transition:max-width .20s cubic-bezier(.22,.78,.22,1) .09s,opacity .09s ease-out}
+      #model-plan-actions>[data-action=add][aria-pressed=true]{gap:0;min-width:0;padding:0;transition:background-color .24s ease,width .20s cubic-bezier(.22,.78,.22,1) .09s,height .29s ease,gap .20s ease .09s,padding .20s ease .09s}
       @media(prefers-reduced-motion:reduce){#model-plan-actions>[data-action=add],#model-plan-actions>[data-action=add] span{transition:none!important}}
       #model-plan-actions>[data-action=add][aria-pressed=true]{background:#a74038}
       #model-plan-actions>[data-action=add] .rotating-plus{transition:rotate .24s ease-in-out}
@@ -4887,7 +4887,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       @media(max-width:650px){
         .stage #model-function-panel{right:6px;width:86px;padding:4px}
         #model-plan-actions>button{width:52.36px;height:52.36px}
-        #model-plan-actions>[data-action=add]:not([aria-pressed=true]){width:113px;height:61px;font-size:18px}
+        #model-plan-actions>[data-action=add]{font-size:18px}
+        #model-plan-actions>[data-action=add]:not([aria-pressed=true]){width:113px;height:61px}
         
         .stage.plan-mode #planBack{left:12px}
       }
@@ -4909,7 +4910,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       .iphone-layout .stage>#explodeBtn{bottom:124px;width:100px;min-width:100px;height:53px;min-height:53px;border-radius:19px;font-size:14px}
       .iphone-layout #model-story-picker{left:var(--phone-gutter);bottom:var(--phone-bottom);width:104px}
       .iphone-layout #model-plan-actions{bottom:124px}
-      .iphone-layout #model-plan-actions>[data-action=add]:not([aria-pressed=true]){height:51px;width:104px;padding:0 12px;font-size:16px}
+      .iphone-layout #model-plan-actions>[data-action=add]{font-size:16px}
+      .iphone-layout #model-plan-actions>[data-action=add]:not([aria-pressed=true]){height:51px;width:104px;padding:0 12px}
       .iphone-layout .stage .stage-hint{bottom:94px;max-width:calc(100% - 20px);font-size:10px;padding:4px 8px}
       .iphone-layout .stage.plan-mode #planBack{top:8px;left:var(--phone-gutter)}
       .iphone-layout .workspace>#undoProminent,.iphone-layout .main:has(.stage.plan-mode) .workspace>#undoProminent{left:var(--phone-gutter);top:auto;bottom:var(--phone-bottom);translate:none;width:44px;height:44px;min-width:44px;min-height:44px}

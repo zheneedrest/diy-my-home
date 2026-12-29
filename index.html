@@ -2632,7 +2632,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   // Keep the walk out of the saved furniture data. A tap catches the cat at
   // its current position, creating just one undoable pose, never a save per frame.
   let mew=null;
-  const catNose=142; // direction in the unrotated cat.dxf, in plan coordinates
+  const catNose=152; // hip-to-head axis in the original CAD drawing
   const catAngle=(from,to)=>normalizedTurn(to-from+180)-180;
   const catEase=t=>t*t*(3-2*t);
   function catPaths(source,items,floor){
@@ -2727,7 +2727,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const heading=Math.atan2(dy,dx)*180/Math.PI;
     const turn=catAngle(c.heading,heading);
     c.leg={x:c.x,y:c.y,dest,heading,turn,startHeading:c.heading,length:Math.hypot(dx,dy)};
-    c.phase='turn';c.since=now;c.duration=110+Math.abs(turn)*3.1;
+    c.phase='turn';c.since=now;c.duration=50+Math.sqrt(Math.abs(turn))*44;
     return true;
   }
   function stepCat(c,now){
@@ -2739,66 +2739,36 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       c.heading=l.startHeading+l.turn*catEase(t);
       if(t===1){
         c.heading=l.heading;c.phase='walk';c.since=now;
-        c.duration=240+l.length/(.68+Math.random()*.24);
+        l.ramp=Math.min(350,Math.sqrt(l.length*155));
+        c.duration=l.ramp+l.length/c.speed;
       }
     }else{
-      // Accelerate from rest, cruise, and plant all four paws before turning.
-      const ramp=.19;
-      const run=u=>u<ramp?u*u/(2*ramp):u-ramp/2;
-      const u=t<.5?run(t)/(1-ramp):1-run(1-t)/(1-ramp);
+      // Integrate a smooth velocity ramp, with a steady cruise even on long runs.
+      const ramp=Math.min(.5,l.ramp/c.duration),v=Math.min(t,1-t),q=Math.min(1,v/ramp);
+      const run=v<ramp?ramp*q*q*q*(1-.5*q):v-ramp/2;
+      const u=t<.5?run/(1-ramp):1-run/(1-ramp);
       c.x=l.x+(l.dest.x-l.x)*u;c.y=l.y+(l.dest.y-l.y)*u;
-      c.beat=2*Math.PI*l.length*u/365;
-      c.gait=Math.min(1,t*7,(1-t)*7);
-      c.stride=Math.sin(c.beat)*c.gait;
       if(t===1){
-        c.stride=0;c.phase='pause';c.since=now;
-        c.duration=c.route.length?90:480+Math.random()*1120;
+        if(c.route.length)nextCatLeg(c,now);
+        else{c.phase='pause';c.since=now;c.duration=650+Math.random()*1050}
       }
     }
   }
-  function paintCat(c,time){
-    const b=planBox,p=point([c.x,c.y],b),s=b.w*planZoom/8000;
-    const x=c.w/2+planPanX+(p.x-c.w/2)*planZoom,y=c.h/2+planPanY+(p.y-c.h/2)*planZoom;
-    const g=c.g,ratio=c.layer.width/980;
-    const angle=(c.heading-catNose+(c.quiet?0:c.stride*2.4))*Math.PI/180;
-    const wag=c.quiet?0:Math.sin(time*.006)*36+c.stride*17;
-    c.layer.style.transform='translate3d('+(x-490*s)+'px,'+(y-490*s)+'px,0)';
-    g.setTransform(ratio,0,0,-ratio,490*ratio,490*ratio);
-    g.clearRect(-490,-490,980,980);g.rotate(angle);
-    const symbol=M.dxfFurniture.cat;
-    const trace=(path,tail=false)=>{
-      for(let i=0;i<path.length;i++){
-        const [u,v]=path[i],flex=tail?wag*(Math.max(0,-v-75)/195)**2:0;
-        if(!i)g.moveTo(u+flex,v);else g.lineTo(u+flex,v);
-      }
-    };
-    // Feet follow a four-beat walk in the cat's local forward / lateral axes.
-    const weight=c.quiet?0:c.gait||0;
-    g.lineWidth=(linePlan?.66:.92)/Math.max(.01,b.w/8000);
-    g.fillStyle='#fff';g.strokeStyle=linePlan?'#777':'#467458';
-    if(weight>0){
-      g.save();g.rotate(catNose*Math.PI/180);
-      for(const side of [-1,1])for(const front of [0,1]){
-        const phase=c.beat+front*Math.PI/2+(side===1?0:Math.PI);
-        const along=(front?151:-134)+weight*75*Math.sin(phase);
-        const across=(front?-46:-66)+side*(56+weight*(48+9*Math.cos(phase)));
-        g.beginPath();g.ellipse(along,across,37,24,0,0,Math.PI*2);g.fill();g.stroke();
-      }
-      g.restore();
-    }
-    g.beginPath();trace(dxfFurnitureOutline('cat',symbol),true);
-    g.closePath();g.fillStyle='#fff';g.fill();
-    g.beginPath();
-    symbol.paths.forEach((path,i)=>trace(path,i===4));
-    g.lineWidth=Math.max(2,(linePlan?.72:1)/Math.max(.01,b.w/8000));
-    g.strokeStyle=linePlan?'#777':'#467458';g.lineJoin='round';g.lineCap='round';g.stroke();
+  // Reuse a single, rigid copy of the CAD symbol between zoom/style changes.
+  function paintCat(c){
+    const p=point([c.x,c.y],planBox);
+    const x=c.w/2+planPanX+(p.x-c.w/2)*planZoom;
+    const y=c.h/2+planPanY+(p.y-c.h/2)*planZoom;
+    c.layer.style.transform='translate3d('+(x-c.half)+'px,'+(y-c.half)+'px,0) rotate('+(catNose-c.heading)+'deg)';
   }
   function catTick(now){
     const c=mew;if(!c)return;
     if(view!=='plan'||currentFloor!==c.floor||modelTransition){endCat();return}
     if(!document.hidden&&!editMenu&&!furniturePress&&!furnitureTurnPress){
-      stepCat(c,now);paintCat(c,now);
-    }else c.since+=Math.max(0,now-c.last);
+      const dt=Math.min(50,Math.max(0,now-c.last));
+      c.elapsed+=dt;
+      stepCat(c,c.elapsed);paintCat(c);
+    }
     c.last=now;
     c.frame=requestAnimationFrame(catTick);
   }
@@ -2811,8 +2781,21 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     c.layer.style.width=c.layer.style.height=size+'px';
     const pixels=Math.max(96,Math.min(1024,Math.ceil(size*(window.devicePixelRatio||1))));
     if(c.layer.width!==pixels)c.layer.width=c.layer.height=pixels;
+    c.half=size/2;
+    if(c.ink!==linePlan||c.size!==size||c.pixels!==pixels){
+      c.ink=linePlan;c.size=size;c.pixels=pixels;
+      const g=c.g,ratio=pixels/980,symbol=M.dxfFurniture.cat;
+      g.setTransform(ratio,0,0,-ratio,pixels/2,pixels/2);
+      g.clearRect(-490,-490,980,980);
+      const trace=path=>path.forEach(([u,v],i)=>i?g.lineTo(u,v):g.moveTo(u,v));
+      g.beginPath();trace(dxfFurnitureOutline('cat',symbol));g.closePath();
+      g.fillStyle='#fff';g.fill();
+      g.beginPath();symbol.paths.forEach(trace);
+      g.lineWidth=(linePlan?.73:1)*.9*8000/planBox.w;
+      g.strokeStyle=linePlan?'#a0a0a0':'#65836e';g.stroke();
+    }
     c.layer.hidden=!!editMenu;
-    paintCat(c,performance.now());
+    paintCat(c);
   }
   function endCat(catchIt=false){
     const c=mew;if(!c)return;
@@ -2827,19 +2810,18 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function startCat(item){
     const items=fixturesForFloor(currentFloor);
     if(!items.includes(item)||item.type!=='cat'||view!=='plan'||!planBox)return;
-    const now=performance.now(),base=(item.w<item.d)!==(quarterTurn(item.rotation||0)%180!==0)?90:0;
+    const base=(item.w<item.d)!==(quarterTurn(item.rotation||0)%180!==0)?90:0;
     const c={id:item.id,floor:currentFloor,items,x:item.x,y:item.y,base,
-      heading:catNose+base+(item.rotation||0),stride:0,last:now,route:[],
-      quiet:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      heading:catNose+base+(item.rotation||0),elapsed:0,speed:.72,route:[],
       choose:catPaths(item,items,currentFloor)};
-    if(!nextCatLeg(c,now)){msg('这里太挤了，先把猫挪到空地上吧');return}
+    if(!nextCatLeg(c,0)){msg('这里太挤了，先把猫挪到空地上吧');return}
     endCat();
     const layer=c.layer=document.createElement('canvas');
     layer.id='walking-cat';layer.setAttribute('aria-hidden','true');
     layer.style.cssText='pointer-events:none;position:absolute;inset:0 auto auto 0;transition:none;will-change:transform';
     c.g=layer.getContext('2d');if(!c.g)return;
     canvas.after(layer);mew=c;selectedFurnitureId=null;
-    draw();if(mew===c)c.frame=requestAnimationFrame(catTick);
+    draw();c.last=performance.now();if(mew===c)c.frame=requestAnimationFrame(catTick);
   }
 
   let furnitureRotateButton,furnitureDeleteButton;

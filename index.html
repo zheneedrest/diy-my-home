@@ -2814,6 +2814,11 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     ctx.restore();
   }
+  function drawPlanPartitions(b,floor,z){
+    for(const part of floorParts(floor,'分隔墙')){
+      if(part.v.some(v=>v[2]<z))drawPlanPartition(part,b);
+    }
+  }
   function drawPlanPartition(part,b){
     if(linePlan){
       solidFootprint(part,b,'#eeeeee','#747474',.77);
@@ -2865,9 +2870,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       if(span<12000000)solidFootprint(p,b,(linePlan?'#fafafa':'#f1eee5'),null,0);
     }
     if(!linePlan)for(const p of floorParts(floor,'外墙2'))solidFootprint(p,b,'#ddc9ad','#92775e',1.25);
-    if(printing||!wallEditMode){
-      for(const p of floorParts(floor,'分隔墙').filter(p=>Math.min(...p.v.map(v=>v[2]))<z))drawPlanPartition(p,b);
-    }
+    if(!linePlan&&(printing||!wallEditMode))drawPlanPartitions(b,floor,z);
     const dimmedColumn=!printing&&planAction==='add';
     if(!linePlan)for(const layer of ['柱子','电梯井'])for(const p of floorParts(floor,layer)){
       const gray=dimmedColumn&&layer==='柱子';
@@ -2889,7 +2892,10 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       for(const item of floorItems)drawFurniturePlanItem(item,b);
       if(!printing)drawSelectedFurniture(b);
       drawFunctionLabels(b,floor,floorItems,!printing);
-      if(linePlan)drawStructureCut(b,floor);
+      if(linePlan){
+        drawPlanPartitions(b,floor,z);
+        drawStructureCut(b,floor);
+      }
     }
     if(linePlan)drawDraftDimensions(b,slabs,printing,w,h);
     else dimensions(b,slabs);
@@ -2900,12 +2906,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     if(!wallEditMode)return;
     ctx.save();
     ctx.translate(w/2+planPanX,h/2+planPanY);ctx.scale(planZoom,planZoom);ctx.translate(-w/2,-h/2);
-    for(const p of floorParts(floor,'分隔墙').filter(p=>Math.min(...p.v.map(v=>v[2]))<z)){
-      drawPlanPartition(p,b);
-    }
+    if(!linePlan)drawPlanPartitions(b,floor,z);
     drawRemovedWalls(b,floor);
     for(const item of floorItems)drawFurniturePlanItem(item,b);
-
+    if(linePlan){
+      drawSelectedFurniture(b);
+      drawPlanPartitions(b,floor,z);
+    }
     if(focusedWall){
       ctx.restore();
       ctx.fillStyle=(linePlan?'rgba(255,255,255,.38)':'rgba(243,239,223,.38)');ctx.fillRect(0,0,w,h);
@@ -2916,8 +2923,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     drawRoomAreaLabels(b,floor);
     drawFunctionLabels(b,floor,floorItems);
-    drawSelectedFurniture(b);
     if(linePlan)drawStructureCut(b,floor);
+    else drawSelectedFurniture(b);
     ctx.restore();
   }
   function drawFunctionLabels(b,floor,floorItems,interactive=true){

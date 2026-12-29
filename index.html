@@ -500,13 +500,18 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       for(let x=x0+600;x<x1;x+=650){const q=point([x,outer],b);ctx.fillStyle=(linePlan?'#848484':'#8c8a72');ctx.fillRect(q.x-1.2,q.y-1.2,2.4,2.4)}
     }
   }
-  function drawPlanGlazing(b,floor,z){
+  function drawPlanGlazing(b,floor,z,printing){
+    const g=!printing&&sliderMotion?.gate;
     for(const layer of ['玻璃','窗框'])for(const p of floorParts(floor,layer)){
       const r=region(p),lo=Math.min(...p.v.map(v=>v[2])),hi=Math.max(...p.v.map(v=>v[2]));
       if(z<lo||z>hi)continue;const dx=r.x1-r.x0,dy=r.y1-r.y0;if(Math.max(dx,dy)<(layer==='玻璃'?280:160))continue;
       const a=dx>=dy?[r.x0,(r.y0+r.y1)/2]:[(r.x0+r.x1)/2,r.y0];
       const c=dx>=dy?[r.x1,(r.y0+r.y1)/2]:[(r.x0+r.x1)/2,r.y1];
-      line(point(a,b),point(c,b),layer==='玻璃'?(linePlan?'#aaa':'#8ab8c5'):(linePlan?'#777':'#587d75'),linePlan?.68:layer==='玻璃'?1.8:1.25);
+      const ink=layer==='玻璃'?(linePlan?'#aaa':'#8ab8c5'):(linePlan?'#777':'#587d75');
+      const width=linePlan?.68:layer==='玻璃'?1.8:1.25;
+      if(g?.external&&g.floor===floor&&dx>dy&&Math.abs(a[1]-g.y)<=100&&r.x1>g.x0&&r.x0<g.x1)
+        movingTrack(b,g,a[0],c[0],a[1],ink,width);
+      else line(point(a,b),point(c,b),ink,width);
     }
   }
   // Dimension the calibrated slab envelope. Rails affect clearance, never the totals.
@@ -1787,13 +1792,211 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     return {floor,roomKey,key:roomKey+'-balcony',south,y0,y1,doorY,doors,areas,area,x0:bounds.x0,x1:bounds.x1,
       label:[(longest.x0+longest.x1)/2,doorY+(south?-380:380)]};
   }
+  // Side wall sections come from the facade mesh, which also contains window openings.
+  // Intersect the two cut edges so the foreground fill only covers solid wall.
+  const planEdgeCache=new Map();
+  function planEdges(floor){
+    if(planEdgeCache.has(floor))return planEdgeCache.get(floor);
+    const z=starts[floor-1]+1200,segments=[],walls=[],gates=[];
+    for(const part of floorParts(floor,'外立面')){
+      const cut=section(part,z);
+      for(let i=0;i+1<cut.length;i+=2)segments.push([cut[i],cut[i+1]]);
+    }
+    for(const [x0,x1] of [[1000,1200],[8800,9000]]){
+      const edges=x=>segments.filter(([a,b])=>Math.abs(a[0]-x)<1&&Math.abs(b[0]-x)<1)
+        .map(([a,b])=>[Math.min(a[1],b[1]),Math.max(a[1],b[1])]);
+      const left=edges(x0),right=edges(x1),bands=[];
+      for(const a of left)for(const b of right){
+        const lo=Math.max(a[0],b[0]),hi=Math.min(a[1],b[1]);
+        if(hi-lo>0.01)bands.push([lo,hi]);
+      }
+      bands.sort((a,b)=>a[0]-b[0]);
+      for(const [y0,y1] of bands){
+        const prev=walls.at(-1);
+        if(prev&&prev.x0===x0&&y0<=prev.y1+1)prev.y1=Math.max(prev.y1,y1);
+        else walls.push({x0,x1,y0,y1});
+      }
+    }
+    const rails=floorParts(floor,'栏杆').map(region);
+    if(floor>1)for(const part of floorParts(floor,'玻璃')){
+      const r=region(part);
+      if(r.x1-r.x0<1300||r.y1-r.y0<50||r.y0>2100&&r.y1<12000)continue;
+      const sign=r.y1<2500?-1:1;
+      const overlaps=p=>p.x1>=r.x0&&p.x0<=r.x1;
+      const rail=rails.filter(p=>overlaps(p)&&(sign<0?p.y1<=1200:p.y0>=12300));
+      const slabs=floorParts(floor,'楼板').map(region).filter(p=>overlaps(p)&&p.y0<r.y0);
+      const edge=sign>0?Math.max(...rail.map(p=>p.y1)):
+        rail.length?Math.min(...rail.map(p=>p.y0)):Math.min(...slabs.map(p=>p.y0));
+      const y=(r.y0+r.y1)/2;
+      if((edge-y)*sign<400||!Number.isFinite(edge))continue;
+      gates.push({floor,x0:Math.round(r.x0),x1:Math.round(r.x1),y,sign,edge,
+        inside:sign>0?r.y0:Math.max(r.y1,1200),external:true});
+    }
+    const side=([a,c])=>Math.max(a[0],c[0])<=1201||Math.min(a[0],c[0])>=8799;
+    const columns=floorParts(floor,'柱子').map(region).filter(r=>
+      (r.x0<=1200||r.x1>=8800)&&r.x1-r.x0>1&&r.y1-r.y0>1);
+    const result={walls,columns,segments:segments.filter(side),other:segments.filter(s=>!side(s)),gates};
+    planEdgeCache.set(floor,result);
+    return result;
+  }
+  function drawSideCuts(b,floor){
+    const {walls,segments,columns}=planEdges(floor);
+    ctx.save();
+    // The colour plan paints columns earlier. Preserve their existing cut and ink.
+    if(!linePlan){
+      ctx.beginPath();
+      ctx.rect(b.x-12,b.y-12,b.w+24,b.h+24);
+      for(const r of columns){
+        const a=point([r.x0,r.y1],b),c=point([r.x1,r.y0],b);
+        ctx.rect(a.x-.7,a.y-.7,c.x-a.x+1.4,c.y-a.y+1.4);
+      }
+      ctx.clip('evenodd');
+    }
+    for(const {x0,x1,y0,y1} of walls){
+      const a=point([x0,y1],b),c=point([x1,y0],b);
+      ctx.fillStyle=linePlan?'#fff':'#f1eee5';
+      ctx.fillRect(a.x,a.y,c.x-a.x,c.y-a.y);
+    }
+    for(const [a,c] of segments)line(point(a,b),point(c,b),linePlan?'#808080':'#738c75',1.1);
+    ctx.restore();
+  }
+  const canUseBalcony=item=>!item.diningSet&&['chair','cat','planter'].includes(item.type);
+  function slidingGates(floor){
+    return planEdges(floor).gates.concat(balconiesForFloor(floor).flatMap(entry=>
+      entry.doors.map(d=>({...d,floor,y:entry.doorY,sign:entry.south?-1:1}))));
+  }
+  function openBalconyMask(floor,plan){
+    const gates=slidingGates(floor);
+    const pad=12,rows=roomNY+pad*2,baseCells=new Uint8Array(rows*roomNX);
+    baseCells.set(plan.baseCells,pad*roomNX);
+    const holes=voidZonesForFloor(floor).flatMap(v=>v.areas);
+    // Extend only the strip between each sliding window and its own railing.
+    for(const gate of gates){
+      if(!gate.external)continue;
+      const {x0,x1,edge,inside,sign}=gate;
+      const row=Math.floor((inside-1000)/roomStep)-(sign>0?1:0);
+      for(let i=0;i<roomNX;i++){
+        const x=1025+i*roomStep;
+        if(x<x0||x>x1||!plan.baseCells[row*roomNX+i])continue;
+        for(let j=row+sign;j>=-pad&&j<roomNY+pad;j+=sign){
+          const y=1025+j*roomStep;
+          if((y-edge)*sign>0||insideAreas(holes,x,y))break;
+          baseCells[(j+pad)*roomNX+i]=1;
+        }
+      }
+    }
+    // Keep the ends of inset sliders closed, including narrow pieces beside columns.
+    for(const entry of balconiesForFloor(floor)){
+      for(let i=0;i<roomNX;i++){
+        const x=1025+i*roomStep;
+        if(x<entry.x0||x>entry.x1||entry.doors.some(d=>x>=d.x0&&x<=d.x1))continue;
+        const row=Math.floor((entry.doorY-1000)/roomStep);
+        baseCells[(row+pad)*roomNX+i]=0;
+      }
+    }
+    return {...furnitureRoomMask({baseCells},undefined,pad),gates};
+  }
+  function balconyRest(mask,item,next,origin){
+    const {halfX,halfY}=furnitureFrame(item);
+    for(const g of mask.gates||[]){
+      if(next.x+halfX<=g.x0||next.x-halfX>=g.x1)continue;
+      const distance=(next.y-g.y)*g.sign;
+      const inner=(g.external?Math.abs(g.inside-g.y):50)+halfY;
+      const outer=(g.external?Math.min(50,Math.max(0,Math.abs(g.edge-g.y)/2-halfY)):50)+halfY;
+      if(distance<=-inner||distance>=outer)continue;
+      const outY=g.external?(g.edge+g.y)/2:g.y+g.sign*(outer+45);
+      const inY=g.y-g.sign*(inner+10);
+      const outside=distance>=0;
+      for(const y of outside?[outY,inY]:[inY,outY]){
+        if(g.external&&(y-g.y)*g.sign>0&&Math.abs(g.edge-g.y)<2*halfY)continue;
+        if(!furnitureFitsRoom(mask,item,next.x,y))continue;
+        const p=moveFurnitureOnPlan(mask,{...item,...next},{x:next.x,y});
+        if(Math.abs(p.y-y)<1)return {x:next.x,y};
+      }
+      return origin;
+    }
+    return next;
+  }
+
+  // A single interruptible spring follows the moving footprint. No animation loop at rest.
+  let sliderMotion=null,sliderFrame=0;
+  function animateSlider(gate,x,target){
+    if(!gate&&!sliderMotion)return;
+    if(gate){
+      const g=sliderMotion?.gate;
+      if(!g||g.floor!==gate.floor||g.y!==gate.y||g.x0!==gate.x0){
+        sliderMotion={gate,x,open:0,speed:0,last:performance.now()};
+      }
+      sliderMotion.x=Math.min(gate.x1-120,Math.max(gate.x0+120,x));
+    }
+    const anim=sliderMotion;
+    if(gate)anim.closeAt=0;
+    else if(anim.target>.65&&anim.open<.5&&!anim.closeAt){
+      // A fast flick can cross the whole track between two rendered frames.
+      anim.closeAt=performance.now()+90;
+      target=anim.target;
+    }else if(anim.closeAt)target=anim.target;
+    anim.target=target;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(gate)anim.open=target;
+      else sliderMotion=null;
+      return;
+    }
+    if(!sliderFrame)sliderFrame=requestAnimationFrame(stepSlider);
+  }
+  function stepSlider(time){
+    sliderFrame=0;
+    const a=sliderMotion;
+    if(!a)return;
+    if(view!=='plan'||a.gate.floor!==currentFloor){sliderMotion=null;return}
+    if(a.closeAt&&time>=a.closeAt){a.target=0;a.closeAt=0}
+    const dt=Math.min(.05,Math.max(0,(time-a.last)/1000));a.last=time;
+    const rate=a.target?28:20,delta=a.open-a.target,k=a.speed+rate*delta,decay=Math.exp(-rate*dt);
+    a.open=a.target+(delta+k*dt)*decay;
+    a.speed=(a.speed-rate*k*dt)*decay;
+    if(!a.closeAt&&Math.abs(a.open-a.target)<.008&&Math.abs(a.speed)<.2){
+      a.open=a.target;a.speed=0;
+      if(!a.target)sliderMotion=null;
+    }else sliderFrame=requestAnimationFrame(stepSlider);
+    draw();
+  }
+  function followSlider(mask,item,next){
+    if(!mask.gates)return;
+    const {halfX,halfY}=furnitureFrame(item);
+    const gate=mask.gates.find(g=>next.x-halfX>=g.x0-20&&next.x+halfX<=g.x1+20&&
+      (Math.abs(next.y-g.y)<halfY+205||(item.y-g.y)*(next.y-g.y)<0));
+    if(!gate){animateSlider(null,0,0);return}
+    const progress=(item.y-gate.y)*(next.y-gate.y)<0?1:
+      Math.min(1,Math.max(.12,(halfY+205-Math.abs(next.y-gate.y))/200));
+    animateSlider(gate,next.x,progress);
+  }
+  function movingTrack(b,g,from,to,y,ink,width){
+    const {open,x}=sliderMotion;
+    const gap=Math.min(530,(g.x1-g.x0)*.46)*open;
+    const left=Math.max(g.x0,x-gap),right=Math.min(g.x1,x+gap);
+    const render=(a,c)=>{
+      if(c-a>1)line(point([a,y],b),point([c,y],b),ink,width);
+    };
+    render(from,Math.min(to,left));render(Math.max(from,right),to);
+    for(const end of [left,right]){
+      if(end<=from||end>=to)continue;
+      const overlap=Math.min(450*open,end===left?end-from:to-end);
+      const shift=end===left?-1:1;
+      line(point([end,y-72],b),point([end,y+72],b),ink,width);
+      line(point([end,y+shift*60],b),point([end+shift*overlap,y+shift*60],b),ink,width*.85);
+    }
+  }
+
   function balconyMovementMask(floor,item){
     const plan=roomPlan(floor),balconies=balconiesForFloor(floor);
-    if(!balconies.length)return furnitureRoomMask(plan);
+    if(canUseBalcony(item)&&floor>1)return openBalconyMask(floor,plan);
+    const recessed=planEdges(floor).gates.filter(g=>g.sign<0&&g.inside>1200);
+    if(!balconies.length&&!recessed.length)return furnitureRoomMask(plan);
     const baseCells=plan.baseCells.slice(),own=balconies.find(entry=>entry.key===item.key);
     for(let i=0;i<baseCells.length;i++){
       if(!baseCells[i])continue;
       const x=1025+(i%roomNX)*roomStep,y=1025+Math.floor(i/roomNX)*roomStep;
+      if(recessed.some(g=>x>=g.x0&&x<=g.x1&&Math.abs(y-g.y)<60)){baseCells[i]=0;continue}
       if(own?!insideAreas(own.areas,x,y):balconies.some(entry=>Math.abs(y-entry.doorY)<70&&entry.doors.some(d=>x>=d.x0&&x<=d.x1)))baseCells[i]=0;
     }
     return furnitureRoomMask({baseCells});
@@ -1891,12 +2094,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     balconyRecords()[zone.key]={...zone,items,oldPositions};
     save();draw();msg('已添加阳台');return true;
   }
-  function drawAddedBalconies(b,floor){
+  function drawAddedBalconies(b,floor,printing){
+    const g=!printing&&sliderMotion?.gate;
     for(const entry of balconiesForFloor(floor)){
       for(const a of entry.areas)poly([[a.x0,a.y0],[a.x1,a.y0],[a.x1,a.y1],[a.x0,a.y1]],b,(linePlan?'#fafafa':'rgba(210,224,196,.34)'),null);
       for(const door of entry.doors){
         const {x0,x1}=door,mid=(x0+x1)/2,y=entry.doorY;
-        const track=(a,c,offset,color,width)=>line(point([a,y+offset],b),point([c,y+offset],b),color,width);
+        const track=(a,c,offset,color,width)=>g&&g.floor===floor&&g.y===y&&g.x0===x0
+          ?movingTrack(b,g,a,c,y+offset,color,width)
+          :line(point([a,y+offset],b),point([c,y+offset],b),color,width);
         track(x0,x1,0,(linePlan?'#999':'#8ab8c5'),1.7);
         track(x0,mid+55,-36,(linePlan?'#666':'#587d75'),1);track(mid-55,x1,36,(linePlan?'#666':'#587d75'),1);
       }
@@ -2478,30 +2684,38 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     return best;
   }
-  function furnitureRoomMask(plan,roomId){
-    const stride=roomNX+1,prefix=new Uint32Array(stride*(roomNY+1));
-    for(let y=0;y<roomNY;y++)for(let x=0;x<roomNX;x++)
+  function furnitureRoomMask(plan,roomId,pad=0){
+    const rows=roomNY+2*pad,stride=roomNX+1,prefix=new Uint32Array(stride*(rows+1));
+    for(let y=0;y<rows;y++)for(let x=0;x<roomNX;x++)
       prefix[(y+1)*stride+x+1]=(roomId===undefined?!plan.baseCells[y*roomNX+x]:plan.labels[y*roomNX+x]!==roomId)+
         prefix[y*stride+x+1]+prefix[(y+1)*stride+x]-prefix[y*stride+x];
-    return {prefix,stride};
+    return {prefix,stride,pad};
   }
   function blockedFurnitureCells(mask,item,x,y){
     // Test the grid-cell centres covered by the physical footprint. This lets
     // furniture meet the room boundary without a spurious half-cell setback.
     const frame=item.frame||furnitureFrame(item),{c:cos,s:sin,halfX,halfY}=frame;
     const minX=x-halfX,maxX=x+halfX,minY=y-halfY,maxY=y+halfY;
+    // Test railings exactly rather than rounding them to a grid cell.
+    if(mask.gates)for(const g of mask.gates){
+      if(!g.external||minX>=g.x1||maxX<=g.x0)continue;
+      const end=g.sign<0?minY:maxY;
+      if((end-g.edge)*g.sign>0)return Infinity;
+      if((end-g.inside)*g.sign>0&&(minX<g.x0||maxX>g.x1))return Infinity;
+    }
     const a=Math.max(0,Math.ceil((minX-1025)/roomStep));
     const b=Math.min(roomNX-1,Math.floor((maxX-1025)/roomStep));
-    const c=Math.max(0,Math.ceil((minY-1025)/roomStep));
-    const d=Math.min(roomNY-1,Math.floor((maxY-1025)/roomStep));
-    if(minX<positions.x0||maxX>positions.x1||minY<positions.y0||maxY>positions.y1||a>b||c>d)return Infinity;
+    const pad=mask.pad||0,offset=pad*roomStep;
+    const c=Math.max(0,Math.ceil((minY+offset-1025)/roomStep));
+    const d=Math.min(roomNY+2*pad-1,Math.floor((maxY+offset-1025)/roomStep));
+    if(minX<positions.x0||maxX>positions.x1||minY<positions.y0-offset||maxY>positions.y1+offset||a>b||c>d)return Infinity;
     const {prefix:p,stride:s}=mask;
     const blocked=p[(d+1)*s+b+1]-p[c*s+b+1]-p[(d+1)*s+a]+p[c*s+a];
     if(!blocked||Math.abs(sin)<1e-9)return blocked;
     let count=0;
     for(let row=c;row<=d;row++)for(let col=a;col<=b;col++){
       if(p[(row+1)*s+col+1]-p[row*s+col+1]-p[(row+1)*s+col]+p[row*s+col]===0)continue;
-      const dx=1025+col*roomStep-x,dy=1025+row*roomStep-y;
+      const dx=1025+col*roomStep-x,dy=1025-offset+row*roomStep-y;
       if(Math.abs(dx*cos+dy*sin)<item.w/2&&Math.abs(dy*cos-dx*sin)<item.d/2)count++;
     }
     return count;
@@ -2552,7 +2766,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       fixture.frame=furnitureFrame(fixture);
       return fixture;
     });
-    const fits=(x,y)=>turned.every(f=>furnitureFitsRoom(mask,f,x+f.dx,y+f.dy));
+    const fits=(x,y)=>turned.every(f=>{
+      if(!furnitureFitsRoom(mask,f,x+f.dx,y+f.dy))return false;
+      // Rotation must stay on the same side of the closed sliding window.
+      return !mask.gates?.some(g=>x+f.frame.halfX>g.x0&&x-f.frame.halfX<g.x1&&
+        (y-g.y)*Math.sign(center.y-g.y)<f.frame.halfY);
+    });
     const withinReach=target=>{
       // Sample the whole adjustment so a valid end point cannot jump through a wall.
       // Count existing overlaps per piece so an older layout can move away from a wall.
@@ -2699,7 +2918,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const item=furnitureHit(p.x,p.y);
       if(!item)return;
       selectedFurnitureId=item.id;activeZone=null;activeRoom=null;
-      furniturePress={id:event.pointerId,itemId:item.id,
+      furniturePress={id:event.pointerId,itemId:item.id,origin:{x:item.x,y:item.y},
         startX:event.clientX,startY:event.clientY,dx:p.x-item.x,dy:p.y-item.y,moved:false,snapped:false};
       stage.setPointerCapture(event.pointerId);draw();event.preventDefault();event.stopImmediatePropagation();
     },true);
@@ -2707,12 +2926,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const press=furniturePress;if(!press||press.id!==event.pointerId)return;
       if(!press.moved&&Math.hypot(event.clientX-press.startX,event.clientY-press.startY)<5)return;
       press.moved=true;
-      const p=planWorldAt(event.clientX,event.clientY);if(!p)return;
+      const p=planWorldAt(event.clientX,event.clientY,true);if(!p)return;
       const item=fixturesForFloor(currentFloor).find(value=>value.id===press.itemId);
       if(!item)return;
       press.floorMask??=balconyMovementMask(currentFloor,item);
       const members=furnitureGroup(item);
       const next=moveFurnitureGroup(press.floorMask,item,{x:p.x-press.dx,y:p.y-press.dy},members);
+      followSlider(press.floorMask,item,next);
       if(next.x===item.x&&next.y===item.y)return;
       if(!press.snapped){snapshot();press.snapped=true}
       selectedFurnitureId=item.id;
@@ -2723,6 +2943,14 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     },true);
     const finish=event=>{
       const press=furniturePress;if(!press||press.id!==event.pointerId)return;
+      animateSlider(null,0,0);
+      if(press.snapped&&press.floorMask?.gates){
+        const item=fixturesForFloor(currentFloor).find(value=>value.id===press.itemId);
+        if(item){
+          const rest=balconyRest(press.floorMask,item,item,press.origin);
+          Object.assign(furnitureOverrides()[item.id],{x:rest.x,y:rest.y});
+        }
+      }
       furniturePress=null;if(stage.hasPointerCapture(event.pointerId))stage.releasePointerCapture(event.pointerId);
       suppressFurnitureClickUntil=performance.now()+350;
       if(press.snapped)save();
@@ -2730,11 +2958,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       event.preventDefault();event.stopImmediatePropagation();
     };
     stage.addEventListener('pointerup',finish,true);
-    stage.addEventListener('pointercancel',event=>{
-      if(furniturePress?.id!==event.pointerId)return;
-      if(furniturePress.snapped)save();
-      furniturePress=null;
-    },true);
+    stage.addEventListener('pointercancel',finish,true);
+    stage.addEventListener('lostpointercapture',finish,true);
   }
 
 
@@ -2897,9 +3122,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       solidFootprint(p,b,gray?'#aeada7':'#758874',gray?'#64645e':'#435f4a',1.45);
     }
     for(const p of floorParts(floor,'MESH'))solidFootprint(p,b,(linePlan?'#eee':'#779588'),(linePlan?'#666':'#486858'),.7);
-    for(const p of floorParts(floor,'外立面')){let seg=section(p,z);for(let i=0;i+1<seg.length;i+=2)line(point(seg[i],b),point(seg[i+1],b),(linePlan?'#808080':'#738c75'),1.1)}
-    drawPlanGlazing(b,floor,z);
-    drawAddedBalconies(b,floor);
+    for(const [a,c] of planEdges(floor).other)line(point(a,b),point(c,b),linePlan?'#808080':'#738c75',1.1);
+    drawPlanGlazing(b,floor,z,printing);
+    drawAddedBalconies(b,floor,printing);
     drawElevatorMark(b);
     if(!linePlan)drawElevatorLeftOpening(b);
     drawPlanDoors(b,floor);
@@ -2912,6 +3137,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       for(const item of floorItems)drawFurniturePlanItem(item,b);
       if(!printing)drawSelectedFurniture(b);
       drawFunctionLabels(b,floor,floorItems,!printing);
+      drawSideCuts(b,floor);
       if(linePlan){
         drawPlanPartitions(b,floor,z);
         drawStructureCut(b,floor);
@@ -2943,8 +3169,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     drawRoomAreaLabels(b,floor);
     drawFunctionLabels(b,floor,floorItems);
+    if(!linePlan)drawSelectedFurniture(b);
+    drawSideCuts(b,floor);
     if(linePlan)drawStructureCut(b,floor);
-    else drawSelectedFurniture(b);
     ctx.restore();
   }
   function drawFunctionLabels(b,floor,floorItems,interactive=true){
@@ -3236,7 +3463,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       leaderHits.push({floor,x,y:y-14,w:width,h:27});
     }
   }
-  function planWorldAt(clientX,clientY){
+  function planWorldAt(clientX,clientY,forDrag=false){
     if(view!=='plan'||!planBox)return null;
     const rect=canvas.getBoundingClientRect(),sx=clientX-rect.left,sy=clientY-rect.top;
     if(sx<0||sx>rect.width||sy<0||sy>rect.height)return null;
@@ -3244,7 +3471,12 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const y=(sy-rect.height/2-planPanY)/planZoom+rect.height/2;
     const wx=1000+(x-planBox.x)/planBox.w*8000;
     const wy=1000+(1-(y-planBox.y)/planBox.h)*11500;
-    return wx>=1000&&wx<=9000&&wy>=1000&&wy<=12500?{x:wx,y:wy}:null;
+    if(forDrag)return {x:Math.max(900,Math.min(9100,wx)),y:Math.max(350,Math.min(13150,wy))};
+    if(wx<1000||wx>9000)return null;
+    if(wy>=1000&&wy<=12500)return {x:wx,y:wy};
+    if(planEdges(currentFloor).gates.some(g=>wx>=g.x0&&wx<=g.x1&&
+      (wy-g.y)*g.sign>=0&&(wy-g.edge)*g.sign<=0))return {x:wx,y:wy};
+    return null;
   }
   function roomFromPointer(clientX,clientY){
     const p=planWorldAt(clientX,clientY);

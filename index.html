@@ -2148,6 +2148,23 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     ctx.restore();
   }
   let selectedDiningSet=null;
+  // Keep the saved layout and non-table layers intact. Hit testing uses the same stack.
+  const tableTops=new Set(['table','roundTable','desk','coffee']);
+  function planFurnitureOrder(floor){
+    const items=fixturesForFloor(floor);
+    const seats=[],tops=[],slots=[];
+    for(let i=0;i<items.length;i++){
+      const item=items[i];
+      if(item.type==='chair')seats.push(item);
+      else if(tableTops.has(item.type))tops.push(item);
+      else continue;
+      slots.push(i);
+    }
+    if(!seats.length||!tops.length)return items;
+    const ordered=items.slice();
+    for(let i=0;i<slots.length;i++)ordered[slots[i]]=i<seats.length?seats[i]:tops[i-seats.length];
+    return ordered;
+  }
   function drawFurniturePlanItem(item,b){
     const angle=residualTurn(item);
     if(!angle){drawOrthogonalFurniture(item,b);return}
@@ -2388,14 +2405,17 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
 
   let selectedFurnitureId=null,furniturePress=null,suppressFurnitureClickUntil=0;
   function furnitureHit(x,y){
-    const items=fixturesForFloor(currentFloor);
+    const items=planFurnitureOrder(currentFloor);
     let nearest=null,best=Infinity;
     for(let i=items.length-1;i>=0;i--){
       const item=items[i];
       const {c,s}=furnitureFrame(item),rx=x-item.x,ry=y-item.y;
       const dx=Math.max(0,Math.abs(rx*c+ry*s)-item.w/2),dy=Math.max(0,Math.abs(-rx*s+ry*c)-item.d/2);
-      if(!dx&&!dy)return item;
-      const distance=Math.hypot(dx,dy);
+      // The corners of a round table's bounding box can still expose a chair.
+      const distance=item.type==='roundTable'
+        ?Math.max(0,Math.hypot(rx,ry)-Math.min(item.w,item.d)/2)
+        :Math.hypot(dx,dy);
+      if(!distance)return item;
       if(distance<=170&&distance<best){nearest=item;best=distance;}
     }
     return nearest;
@@ -2885,7 +2905,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     drawPlanDoors(b,floor);
     drawDoubleFlightStair(b);
     if(!printing)drawRoomPreview(b,floor);
-    const floorItems=fixturesForFloor(floor);
+    const floorItems=planFurnitureOrder(floor);
     selectedDiningSet=printing?null:diningKey(floorItems.find(item=>item.id===selectedFurnitureId));
     if(printing||!wallEditMode){
       drawRoomAreaLabels(b,floor);
@@ -3067,7 +3087,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       for(const p of floorParts(lowerFloor,'外墙2'))solidFootprint(p,b,(linePlan?'#ddd':'#b9b4a9'),(linePlan?'#777':'#827c71'),.8);
       for(const p of floorParts(lowerFloor,'分隔墙'))solidFootprint(p,b,(linePlan?'#ddd':'#b4a89a'),(linePlan?'#777':'#807c70'),.85);
       for(const p of floorParts(lowerFloor,'柱子'))solidFootprint(p,b,(linePlan?'#ccc':'#9ca99c'),(linePlan?'#666':'#69796c'),.8);
-      for(const item of fixturesForFloor(lowerFloor))drawFurniturePlanItem(item,b);
+      for(const item of planFurnitureOrder(lowerFloor))drawFurniturePlanItem(item,b);
     }
     ctx.restore();
   }

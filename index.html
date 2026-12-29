@@ -2611,10 +2611,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
 
   let selectedFurnitureId=null,furniturePress=null,suppressFurnitureClickUntil=0;
   function furnitureHit(x,y){
+    if(mew&&mew.floor===currentFloor&&Math.hypot(x-mew.x,y-mew.y)<=Math.max(365,Math.min(610,16*8000/(planBox.w*planZoom))))
+      return mew.items.find(i=>i.id===mew.id);
     const items=planFurnitureOrder(currentFloor);
     let nearest=null,best=Infinity;
     for(let i=items.length-1;i>=0;i--){
       const item=items[i];
+      if(mew&&item.id===mew.id)continue;
       const {c,s}=furnitureFrame(item),rx=x-item.x,ry=y-item.y;
       const dx=Math.max(0,Math.abs(rx*c+ry*s)-item.w/2),dy=Math.max(0,Math.abs(-rx*s+ry*c)-item.d/2);
       // The corners of a round table's bounding box can still expose a chair.
@@ -2626,6 +2629,219 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     return nearest;
   }
+  // Keep the walk out of the saved furniture data. A tap catches the cat at
+  // its current position, creating just one undoable pose, never a save per frame.
+  let mew=null;
+  const catNose=142; // direction in the unrotated cat.dxf, in plan coordinates
+  const catAngle=(from,to)=>normalizedTurn(to-from+180)-180;
+  const catEase=t=>t*t*(3-2*t);
+  function catPaths(source,items,floor){
+    const mask=openBalconyMask(floor,roomPlan(floor));
+    const edges=planEdges(floor);
+    const blocks=items.filter(i=>i.id!==source.id).map(i=>{
+      const {halfX,halfY}=furnitureFrame(i);
+      return {x0:i.x-halfX,y0:i.y-halfY,x1:i.x+halfX,y1:i.y+halfY};
+    }).concat(edges.walls);
+    // A closed slider separates indoor and outdoor walks. The user can still
+    // carry the cat across the window using the regular drag gesture.
+    for(const g of mask.gates)blocks.push({x0:g.x0,x1:g.x1,y0:g.y-15,y1:g.y+15});
+    const outside=mask.gates.some(g=>g.external&&source.x>g.x0&&source.x<g.x1&&(source.y-g.y)*g.sign>0);
+    const radius=outside?210:345;
+    const body={w:radius*2,d:radius*2,rotation:0};
+    const clear=(x,y)=>{
+      if(!furnitureFitsRoom(mask,body,x,y))return false;
+      if(x-radius<1200||x+radius>8800)return false;
+      if(!outside&&(y-radius<1150||y+radius>12350))return false;
+      for(const r of blocks)if(x>r.x0-radius&&x<r.x1+radius&&y>r.y0-radius&&y<r.y1+radius)return false;
+      return true;
+    };
+    const step=100;
+    const straight=(a,b)=>{
+      const n=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/40);
+      for(let i=1;i<=n;i++)if(!clear(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
+      return true;
+    };
+    // Explore only reachable floor cells. The lattice is centred on the actual
+    // start, so we need neither a teleport to a grid point nor a diagonal corner cut.
+    const nodes=[{x:source.x,y:source.y,links:[]}],visited=new Map([[0,0]]);
+    // If manually placed against a wall, allow a first step away from it.
+    if(!clear(source.x,source.y)){
+      for(const d of [50,100,150]){
+        let free=null;
+        for(const dx of [-d,0,d])for(const dy of [-d,0,d]){
+          if(!clear(source.x+dx,source.y+dy))continue;
+          if(!free||Math.hypot(dx,dy)<free.distance)free={dx,dy,distance:Math.hypot(dx,dy)};
+        }
+        if(free){
+          nodes[0].x+=free.dx;nodes[0].y+=free.dy;
+          break;
+        }
+      }
+    }
+    for(let k=0;k<nodes.length;k++){
+      const a=nodes[k];
+      for(const [dx,dy] of [[step,0],[-step,0],[0,step],[0,-step]]){
+        const x=a.x+dx,y=a.y+dy,key=Math.round((x-nodes[0].x)/step)*256+Math.round((y-nodes[0].y)/step);
+        let id=visited.get(key);
+        if(id===undefined){
+          id=clear(x,y)?nodes.length:-1;
+          visited.set(key,id);
+          if(id>=0)nodes.push({x,y,links:[]});
+        }
+        if(id>=0&&straight(a,nodes[id]))a.links.push(id);
+      }
+    }
+    let start=0,first=true;
+    return ()=>{
+      const prev=new Int32Array(nodes.length).fill(-1),queue=[start],choices=[];
+      prev[start]=start;
+      const a=nodes[start];
+      for(let i=0;i<queue.length;i++){
+        const n=queue[i],p=nodes[n];
+        const dist=Math.hypot(a.x-p.x,a.y-p.y);
+        if(dist>1050&&dist<5200)choices.push(n);
+        if(dist>5700)continue;
+        for(const j of p.links)if(prev[j]===-1){prev[j]=n;queue.push(j)}
+      }
+      if(queue.length<2)return [];
+      const end=choices.length?choices[Math.floor(Math.random()*choices.length)]:queue.at(-1);
+      const path=[];
+      for(let id=end;id!==start;id=prev[id])path.push(nodes[id]);
+      const route=first&&(a.x!==source.x||a.y!==source.y)?[a]:[];
+      first=false;
+      let here=a;
+      while(path.length){
+        let i=0;
+        while(i<path.length-1&&!straight(here,path[i]))i++;
+        here=path[i];route.push(here);path.length=i;
+      }
+      start=end;
+      return route;
+    };
+  }
+  function nextCatLeg(c,now){
+    if(!c.route.length)c.route=c.choose();
+    const dest=c.route.shift();
+    if(!dest)return false;
+    const dx=dest.x-c.x,dy=dest.y-c.y;
+    const heading=Math.atan2(dy,dx)*180/Math.PI;
+    const turn=catAngle(c.heading,heading);
+    c.leg={x:c.x,y:c.y,dest,heading,turn,startHeading:c.heading,length:Math.hypot(dx,dy)};
+    c.phase='turn';c.since=now;c.duration=110+Math.abs(turn)*3.1;
+    return true;
+  }
+  function stepCat(c,now){
+    const t=Math.max(0,Math.min(1,(now-c.since)/c.duration));
+    const l=c.leg;
+    if(c.phase==='pause'){
+      if(t===1)nextCatLeg(c,now);
+    }else if(c.phase==='turn'){
+      c.heading=l.startHeading+l.turn*catEase(t);
+      if(t===1){
+        c.heading=l.heading;c.phase='walk';c.since=now;
+        c.duration=240+l.length/(.68+Math.random()*.24);
+      }
+    }else{
+      // Accelerate from rest, cruise, and plant all four paws before turning.
+      const ramp=.19;
+      const run=u=>u<ramp?u*u/(2*ramp):u-ramp/2;
+      const u=t<.5?run(t)/(1-ramp):1-run(1-t)/(1-ramp);
+      c.x=l.x+(l.dest.x-l.x)*u;c.y=l.y+(l.dest.y-l.y)*u;
+      c.beat=2*Math.PI*l.length*u/365;
+      c.gait=Math.min(1,t*7,(1-t)*7);
+      c.stride=Math.sin(c.beat)*c.gait;
+      if(t===1){
+        c.stride=0;c.phase='pause';c.since=now;
+        c.duration=c.route.length?90:480+Math.random()*1120;
+      }
+    }
+  }
+  function paintCat(c,time){
+    const b=planBox,p=point([c.x,c.y],b),s=b.w*planZoom/8000;
+    const x=c.w/2+planPanX+(p.x-c.w/2)*planZoom,y=c.h/2+planPanY+(p.y-c.h/2)*planZoom;
+    const g=c.g,ratio=c.layer.width/980;
+    const angle=(c.heading-catNose+(c.quiet?0:c.stride*2.4))*Math.PI/180;
+    const wag=c.quiet?0:Math.sin(time*.006)*36+c.stride*17;
+    c.layer.style.transform='translate3d('+(x-490*s)+'px,'+(y-490*s)+'px,0)';
+    g.setTransform(ratio,0,0,-ratio,490*ratio,490*ratio);
+    g.clearRect(-490,-490,980,980);g.rotate(angle);
+    const symbol=M.dxfFurniture.cat;
+    const trace=(path,tail=false)=>{
+      for(let i=0;i<path.length;i++){
+        const [u,v]=path[i],flex=tail?wag*(Math.max(0,-v-75)/195)**2:0;
+        if(!i)g.moveTo(u+flex,v);else g.lineTo(u+flex,v);
+      }
+    };
+    // Feet follow a four-beat walk in the cat's local forward / lateral axes.
+    const weight=c.quiet?0:c.gait||0;
+    g.lineWidth=(linePlan?.66:.92)/Math.max(.01,b.w/8000);
+    g.fillStyle='#fff';g.strokeStyle=linePlan?'#777':'#467458';
+    if(weight>0){
+      g.save();g.rotate(catNose*Math.PI/180);
+      for(const side of [-1,1])for(const front of [0,1]){
+        const phase=c.beat+front*Math.PI/2+(side===1?0:Math.PI);
+        const along=(front?151:-134)+weight*75*Math.sin(phase);
+        const across=(front?-46:-66)+side*(56+weight*(48+9*Math.cos(phase)));
+        g.beginPath();g.ellipse(along,across,37,24,0,0,Math.PI*2);g.fill();g.stroke();
+      }
+      g.restore();
+    }
+    g.beginPath();trace(dxfFurnitureOutline('cat',symbol),true);
+    g.closePath();g.fillStyle='#fff';g.fill();
+    g.beginPath();
+    symbol.paths.forEach((path,i)=>trace(path,i===4));
+    g.lineWidth=Math.max(2,(linePlan?.72:1)/Math.max(.01,b.w/8000));
+    g.strokeStyle=linePlan?'#777':'#467458';g.lineJoin='round';g.lineCap='round';g.stroke();
+  }
+  function catTick(now){
+    const c=mew;if(!c)return;
+    if(view!=='plan'||currentFloor!==c.floor||modelTransition){endCat();return}
+    if(!document.hidden&&!editMenu&&!furniturePress&&!furnitureTurnPress){
+      stepCat(c,now);paintCat(c,now);
+    }else c.since+=Math.max(0,now-c.last);
+    c.last=now;
+    c.frame=requestAnimationFrame(catTick);
+  }
+  function syncCat(w,h){
+    const c=mew;if(!c)return;
+    if(view!=='plan'||c.floor!==currentFloor||modelTransition||!planBox||
+       c.items!==fixturesForFloor(currentFloor)){endCat();return}
+    c.w=w;c.h=h;
+    const size=980*planBox.w*planZoom/8000;
+    c.layer.style.width=c.layer.style.height=size+'px';
+    const pixels=Math.max(96,Math.min(1024,Math.ceil(size*(window.devicePixelRatio||1))));
+    if(c.layer.width!==pixels)c.layer.width=c.layer.height=pixels;
+    c.layer.hidden=!!editMenu;
+    paintCat(c,performance.now());
+  }
+  function endCat(catchIt=false){
+    const c=mew;if(!c)return;
+    mew=null;cancelAnimationFrame(c.frame);c.layer.remove();
+    if(catchIt&&currentFloor===c.floor){
+      snapshot();
+      const edits=furnitureOverrides();
+      edits[c.id]={...edits[c.id],x:c.x,y:c.y,rotation:normalizedTurn(c.heading-catNose-c.base)};
+      save();
+    }
+  }
+  function startCat(item){
+    const items=fixturesForFloor(currentFloor);
+    if(!items.includes(item)||item.type!=='cat'||view!=='plan'||!planBox)return;
+    const now=performance.now(),base=(item.w<item.d)!==(quarterTurn(item.rotation||0)%180!==0)?90:0;
+    const c={id:item.id,floor:currentFloor,items,x:item.x,y:item.y,base,
+      heading:catNose+base+(item.rotation||0),stride:0,last:now,route:[],
+      quiet:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      choose:catPaths(item,items,currentFloor)};
+    if(!nextCatLeg(c,now)){msg('这里太挤了，先把猫挪到空地上吧');return}
+    endCat();
+    const layer=c.layer=document.createElement('canvas');
+    layer.id='walking-cat';layer.setAttribute('aria-hidden','true');
+    layer.style.cssText='pointer-events:none;position:absolute;inset:0 auto auto 0;transition:none;will-change:transform';
+    c.g=layer.getContext('2d');if(!c.g)return;
+    canvas.after(layer);mew=c;selectedFurnitureId=null;
+    draw();if(mew===c)c.frame=requestAnimationFrame(catTick);
+  }
+
   let furnitureRotateButton,furnitureDeleteButton;
   function syncFurnitureRotateButton(w,h){
     const visible=view==='plan'&&!modelTransition&&!editMenu&&planAction!=='restore'&&!pendingFunction;
@@ -2915,8 +3131,14 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       if(view!=='plan'||planAction==='restore'||pendingFunction||editMenu||modelTransition||event.target!==canvas||event.button>0)return;
       const p=planWorldAt(event.clientX,event.clientY);if(!p)return;
       if(planAction==='add'&&modelWallAt(p,false,0))return;
-      const item=furnitureHit(p.x,p.y);
+      let item=furnitureHit(p.x,p.y);
       if(!item)return;
+      if(mew&&mew.id===item.id){
+        const id=item.id;
+        endCat(true);
+        item=fixturesForFloor(currentFloor).find(f=>f.id===id);
+        if(!item)return;
+      }
       selectedFurnitureId=item.id;activeZone=null;activeRoom=null;
       furniturePress={id:event.pointerId,itemId:item.id,origin:{x:item.x,y:item.y},
         startX:event.clientX,startY:event.clientY,dx:p.x-item.x,dy:p.y-item.y,moved:false,snapped:false};
@@ -3130,11 +3352,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     drawPlanDoors(b,floor);
     drawDoubleFlightStair(b);
     if(!printing)drawRoomPreview(b,floor);
+    if(!printing&&mew&&(mew.floor!==floor||mew.items!==fixturesForFloor(floor)))endCat();
     const floorItems=planFurnitureOrder(floor);
+    const visibleItems=!printing&&mew?floorItems.filter(i=>i.id!==mew.id):floorItems;
     selectedDiningSet=printing?null:diningKey(floorItems.find(item=>item.id===selectedFurnitureId));
     if(printing||!wallEditMode){
       drawRoomAreaLabels(b,floor);
-      for(const item of floorItems)drawFurniturePlanItem(item,b);
+      for(const item of visibleItems)drawFurniturePlanItem(item,b);
       if(!printing)drawSelectedFurniture(b);
       drawFunctionLabels(b,floor,floorItems,!printing);
       drawSideCuts(b,floor);
@@ -3154,7 +3378,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     ctx.translate(w/2+planPanX,h/2+planPanY);ctx.scale(planZoom,planZoom);ctx.translate(-w/2,-h/2);
     if(!linePlan)drawPlanPartitions(b,floor,z);
     drawRemovedWalls(b,floor);
-    for(const item of floorItems)drawFurniturePlanItem(item,b);
+    for(const item of visibleItems)drawFurniturePlanItem(item,b);
     if(linePlan){
       drawSelectedFurniture(b);
       drawPlanPartitions(b,floor,z);
@@ -4303,15 +4527,23 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   function showSize(item){
     const center=furnitureGroup(item).find(f=>['roundTable','table'].includes(f.type))||item;
     const type=sofaModels.some(([kind])=>kind===center.type)?'sofa':center.type==='roundTable'?'table':center.type;
-    const canChange=planAction==='add'&&styleVariants[type]&&!balconyRecords()[center.key];
+    const cat=center.type==='cat';
+    const canChange=cat||planAction==='add'&&styleVariants[type]&&!balconyRecords()[center.key];
     sizeBadge.hidden=false;
     sizeBadge.disabled=!canChange;
     const text=[center.w,center.d].map(v=>(Math.round(v/100)/10).toFixed(1)).join(' × ')+' m';
     sizeBadge.replaceChildren();
     const size=document.createElement('span');size.textContent=text;sizeBadge.append(size);
     if(canChange){
-      const action=document.createElement('strong');action.textContent='替换';sizeBadge.append(action);
+      const action=document.createElement('strong');action.textContent=cat?'mew':'替换';sizeBadge.append(action);
     }
+    if(cat){
+      sizeBadge.setAttribute('aria-label','mew');
+      sizeBadge.title='让猫自由走动，点猫停下';
+      sizeBadge.onclick=()=>startCat(center);
+      return;
+    }
+    sizeBadge.removeAttribute('aria-label');sizeBadge.title='';
     sizeBadge.onclick=()=>{
       const rect=sizeBadge.getBoundingClientRect();
       editMenu='variants';menuAnchor={type,old:center,sourceRect:rect,clientX:rect.left,clientY:rect.top};
@@ -5222,6 +5454,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #furniture-size span,#furniture-size strong{display:flex;align-items:center;height:30px;box-sizing:border-box;box-shadow:0 2px 6px #66361d12}
       #furniture-size span{padding:0 12px;border:1px solid #d78966;border-radius:15px 0 0 15px;border-right:none;background:#fffcf6}
       #furniture-size strong{background:#a74038;color:white;border-radius:0 15px 15px 0;padding:0 13px 0 11px;font-weight:600}
+      #furniture-size[aria-label="mew"] strong{background:#286046;font-size:15px;letter-spacing:.4px;min-width:48px;justify-content:center}
+      #furniture-size[aria-label="mew"]:active strong{background:#164734}
+      @media print{#walking-cat{display:none!important}}
       #furniture-size:active strong{background:#89332e}
       #furniture-size:disabled{opacity:1;pointer-events:none;color:#425745}
       #furniture-size:disabled span{border:1px solid #d8d3c2;border-radius:15px}
@@ -5483,6 +5718,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   }
   function runFloorTransition(f,reverse=false){
     if(modelTransition)return;
+    if(mew){endCat();draw()}
     planAction='';editMenu='';pendingFunction='';menuAnchor=null;selectedFurnitureId=null;
     wallEditMode=false;selected=null;
     if(!visibleModelFloors().includes(f))return;
@@ -5622,7 +5858,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     document.getElementById('explodeBtn').onclick=()=>{
       if(!exploded)beginWalkthrough();else stopExplodedGuide();
       setExploded(!exploded);
-    };document.getElementById('buildingSwitch')?.style.setProperty('display','none');document.getElementById('rotateFloat')?.style.setProperty('display','none');drawPlan=drawPlanModel;draw3d=draw3dModel;draw=function(){syncCustomPartitions();let d=dims(),now=view==='plan';if(now&&!wasPlan){planZoom=1;planPanX=0;planPanY=0}wasPlan=now;syncPlanControls(now);modelStoryPicker.hidden=now||!!modelTransition;let hint=document.querySelector('.stage-hint');if(hint){const copy=now?planHint():'拖动旋转 · 展开后轻点模型或楼层标签进入平面';if(hint.textContent!==copy)hint.textContent=copy}let area=floorAreaFor(currentFloor).toFixed(2),total=visibleModelFloors().reduce((sum,floor)=>sum+floorAreaFor(floor),0).toFixed(2);document.getElementById('floorArea').textContent=area;document.getElementById('totalArea').textContent=total;ctx.clearRect(0,0,d.w,d.h);if(modelTransition?.model)drawTransitionFrame(d.w,d.h);else now?drawPlanModel(d.w,d.h):draw3dModel(d.w,d.h);syncFurnitureRotateButton(d.w,d.h);if(now)updateWalkthroughFloor();syncEditGuide(d.w,d.h);updateRotateFloat()};enterFloorPlan=f=>runFloorTransition(f);document.getElementById('planBack').onclick=()=>runFloorTransition(currentFloor,true);canvas.style.touchAction='none';enablePlanPanning();installFurnitureInteraction();stage.addEventListener('pointerdown',e=>{if(e.target===canvas&&view==='plan')e.stopPropagation()},true);stage.addEventListener('click',handle,true);document.getElementById('viewLabel').textContent=modelStoryLabel();let a=document.querySelector('.measure b');if(a)a.textContent='约 80㎡';renderFloors();window.__newModelReady=true;draw();defaultFixtures=new Map(floorFixtureCache)}
+    };document.getElementById('buildingSwitch')?.style.setProperty('display','none');document.getElementById('rotateFloat')?.style.setProperty('display','none');drawPlan=drawPlanModel;draw3d=draw3dModel;draw=function(){syncCustomPartitions();let d=dims(),now=view==='plan';if(now&&!wasPlan){planZoom=1;planPanX=0;planPanY=0}wasPlan=now;syncPlanControls(now);modelStoryPicker.hidden=now||!!modelTransition;let hint=document.querySelector('.stage-hint');if(hint){const copy=now?planHint():'拖动旋转 · 展开后轻点模型或楼层标签进入平面';if(hint.textContent!==copy)hint.textContent=copy}let area=floorAreaFor(currentFloor).toFixed(2),total=visibleModelFloors().reduce((sum,floor)=>sum+floorAreaFor(floor),0).toFixed(2);document.getElementById('floorArea').textContent=area;document.getElementById('totalArea').textContent=total;ctx.clearRect(0,0,d.w,d.h);if(modelTransition?.model)drawTransitionFrame(d.w,d.h);else now?drawPlanModel(d.w,d.h):draw3dModel(d.w,d.h);syncFurnitureRotateButton(d.w,d.h);syncCat(d.w,d.h);if(now)updateWalkthroughFloor();syncEditGuide(d.w,d.h);updateRotateFloat()};enterFloorPlan=f=>runFloorTransition(f);document.getElementById('planBack').onclick=()=>runFloorTransition(currentFloor,true);canvas.style.touchAction='none';enablePlanPanning();installFurnitureInteraction();stage.addEventListener('pointerdown',e=>{if(e.target===canvas&&view==='plan')e.stopPropagation()},true);stage.addEventListener('click',handle,true);document.getElementById('viewLabel').textContent=modelStoryLabel();let a=document.querySelector('.measure b');if(a)a.textContent='约 80㎡';renderFloors();window.__newModelReady=true;draw();defaultFixtures=new Map(floorFixtureCache)}
   function migrateRoomFunctions(){
     if(state.modelRoomBoundaryVersion>=2)return;
     const moves={'5-R1':'5-R2','5-R2':'5-R6','5-R3':'5-R5','6-R0':'6-R1','6-R3':'6-R5','6-R4':'6-R7'};

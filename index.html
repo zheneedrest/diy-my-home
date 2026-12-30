@@ -2245,6 +2245,11 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     return furnitureRoomMask({baseCells});
   }
+  const kitchenFixtureTypes=new Set(['island','counter','fridge']);
+  function kitchenTypesInRoom(items,key){
+    return new Set(items.filter(item=>item.key===key&&kitchenFixtureTypes.has(item.type)).map(item=>item.type));
+  }
+  function hasKitchenWorktop(types){return types.has('counter')||types.has('island')}
   function fixturesForFloor(floor){
     const assigned=Object.entries(uses()).filter(([key])=>key.startsWith(floor+'-'));
     const additions=Object.values(addedFurniture()).filter(item=>item.floor===floor);
@@ -2252,7 +2257,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     if(!assigned.length&&!additions.length&&!terraces.length)return [];
     const key=floor+'|'+roomPlan(floor).key+'|'+JSON.stringify(assigned)+'|'+JSON.stringify(layoutChoices())+'|'+JSON.stringify(furnitureOverrides())+'|'+JSON.stringify(additions)+'|'+JSON.stringify(fixedRoomFurniture())+'|'+JSON.stringify(terraces);
     if(floorFixtureCache.has(key))return floorFixtureCache.get(key);
-    const items=[];
+    let items=[];
     for(const zone of floorZones(floor)){
       const key=floor+'-'+zone.id,kind=uses()[key],kinds=functionKinds(kind);if(!kinds.length||!kinds.every(k=>furnitureSpecs[k]))continue;
       const fixed=fixedRoomFurniture()[key];
@@ -2294,6 +2299,20 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const edit=furnitureOverrides()[item.id]||{};
       if(!edit.removed)items.push(fixtureAtTurn({...item,x:edit.x??item.x,y:edit.y??item.y},edit.rotation||0));
     }
+    // Older saved layouts can already contain duplicates. Prefer manually added pieces.
+    const allocatedKitchenFixtures=new Set();
+    const manualIds=new Set(additions.map(item=>item.id));
+    const kitchenSlot=item=>item.key+':'+item.type;
+    for(const item of items){
+      if(item.key&&kitchenFixtureTypes.has(item.type)&&manualIds.has(item.id))allocatedKitchenFixtures.add(kitchenSlot(item));
+    }
+    items=items.filter(item=>{
+      if(!item.key||!kitchenFixtureTypes.has(item.type)||manualIds.has(item.id))return true;
+      const slot=kitchenSlot(item);
+      if(allocatedKitchenFixtures.has(slot))return false;
+      allocatedKitchenFixtures.add(slot);
+      return true;
+    });
     for(const old of floorFixtureCache.keys())if(old.startsWith(floor+'|'))floorFixtureCache.delete(old);
     for(const item of items){
       if(item.type==='armchair'||item.type==='bookcase'){
@@ -3949,6 +3968,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     snapshot();
     const remaining=stored===target.kind?[]:functionKinds(stored).filter(kind=>kind!==target.kind);
     if(remaining.length){
+      if(target.kind==='kitchen'&&fixedRoomFurniture()[target.key]){
+        fixedRoomFurniture()[target.key]=fixedRoomFurniture()[target.key].filter(item=>!kitchenFixtureTypes.has(item.type));
+      }
       uses()[target.key]=remaining.join('+');layoutChoices()[target.key]=0;
       selected=remaining[0];activeZone=target.key;
       activeRoom=target.room?{floor:currentFloor,id:target.room.id}:null;
@@ -4028,20 +4050,27 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     }
     const required=essentialFurniture[kind];
     if(!required)return [];
-    const fits=item=>furnitureFitsRoom(mask,item,item.x,item.y)&&clearsDoorSwing(floor,item)&&
+    const present=kind==='kitchen'?kitchenTypesInRoom(occupied,floor+'-'+zone.id):new Set();
+    const fits=item=>!present.has(item.type)&&furnitureFitsRoom(mask,item,item.x,item.y)&&clearsDoorSwing(floor,item)&&
       occupied.every(other=>furnitureSeparate(item,other,gap));
     const candidates=[...fixtureCandidates(floor,zone,kind),
       ...(zone.roomId!==undefined&&publicFunctions.has(kind)?compactFunctionOptions(floor,zone,kind,plan):[])];
     const valid=candidates.map(option=>option.items.filter(fits))
-      .filter(items=>items.some(item=>required.includes(item.type)));
+      .filter(items=>hasKitchenWorktop(present)||items.some(item=>required.includes(item.type)));
     valid.sort((a,b)=>b.length-a.length);
     if(valid.length)return valid[0];
+    if(kind==='kitchen'){
+      if(hasKitchenWorktop(present))return [];
+      const island=wallFurniturePlaces(floor,zone,'island',occupied,gap)[0];
+      if(island)return [island];
+    }
     const templates={bed:['bed','bedSmall'],living:['living','livingTwo'],dining:['diningFamily','diningRound'],kitchen:['kitchen','kitchenWall']};
     const specs=[...(templates[kind]||[kind]).flatMap(name=>(furnitureSpecs[name]||[]).filter(item=>required.includes(item[0]))),
       ...(compactFurnitureSpecs[kind]||[])];
     const tested=new Set();
     const label=plan.rooms[zone.roomId]?.label||[(zone.x0+zone.x1)/2,(zone.y0+zone.y1)/2];
     for(const [type,,,width,depth,h] of specs){
+      if(type==='island')continue;
       const geometry=[type,width,depth].join('|');
       if(tested.has(geometry))continue;
       tested.add(geometry);
@@ -4081,7 +4110,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const customIds=addedFurniture();
       const existing=items.filter(item=>item.key===key&&!customIds[item.id]);
       const extra=findRoomFunctionPlacement(floor,zone,kind,items);
-      if(!extra.length){msg('剩余空间放不下这个功能，已保留原摆法');return}
+      const reuseKitchen=kind==='kitchen'&&hasKitchenWorktop(kitchenTypesInRoom(items,key));
+      if(!extra.length&&!reuseKitchen){msg('剩余空间放不下这个功能，已保留原摆法');return}
       snapshot();
       const previous=fixedRoomFurniture()[key];
       const frozen=previous?previous.filter(item=>!furnitureOverrides()[item.id]?.removed):existing.map(item=>{
@@ -4096,11 +4126,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const all=fixturesForFloor(floor),manual=addedFurniture();
       const occupied=all.filter(item=>manual[item.id]||item.key!==key);
       const mask=furnishingMask(floor,zone);
-      const available=item=>furnitureFitsRoom(mask,item,item.x,item.y)&&
+      const present=kind==='kitchen'?kitchenTypesInRoom(occupied,key):new Set();
+      const reuseKitchen=hasKitchenWorktop(present);
+      const available=item=>!present.has(item.type)&&furnitureFitsRoom(mask,item,item.x,item.y)&&
         occupied.every(other=>furnitureSeparate(item,other,30));
       const choices=layoutCandidates(floor,zone,kind);
       const availableWalls=kind==='storage'?storageWallLayouts(floor,zone,occupied):[];
-      const isUsable=items=>items.length&&(!essential||items.some(item=>essential.includes(item.type)));
+      const isUsable=items=>reuseKitchen||items.length&&(!essential||items.some(item=>essential.includes(item.type)));
       let layout=availableWalls[0]||choices.find(option=>isUsable(option.items)&&option.items.every(available));
       if(!layout){
         const reduced=choices.map(option=>option.items.filter(available)).find(isUsable);
@@ -4461,12 +4493,20 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const options=layoutCandidates(floor,zone,kind),mask=furnishingMask(floor,zone);
       const manual=addedFurniture(),occupied=fixturesForFloor(floor).filter(item=>manual[item.id]||item.key!==key);
       const currentIndex=layoutChoices()[key]||0;
-      const alternatives=options.map((option,index)=>({option,index})).filter(({option,index})=>
-        (index!==currentIndex||fixedRoomFurniture()[key])&&option.items.every(item=>
-          furnitureFitsRoom(mask,item,item.x,item.y)&&occupied.every(other=>furnitureSeparate(item,other,30))));
+      const kitchen=functionKinds(kind).includes('kitchen');
+      const present=kitchen?kitchenTypesInRoom(occupied,key):new Set();
+      const alternatives=options.map((option,index)=>({option,index,items:option.items.filter(item=>!present.has(item.type))}))
+        .filter(({items,index})=>(index!==currentIndex||fixedRoomFurniture()[key])&&
+          (!kitchen||hasKitchenWorktop(present)||items.some(item=>item.type==='counter'||item.type==='island'))&&
+          items.every(item=>furnitureFitsRoom(mask,item,item.x,item.y)&&occupied.every(other=>furnitureSeparate(item,other,30))));
       const next=alternatives.find(({index})=>index>currentIndex)||alternatives[0];
       if(!next){msg('当前房间没有另一种可用摆法');return}
-      snapshot();delete fixedRoomFurniture()[key];layoutChoices()[key]=next.index;save();draw();
+      snapshot();
+      if(next.items.length!==next.option.items.length){
+        const prefix=key+'@applied-'+kind+'-'+Date.now()+'#';
+        fixedRoomFurniture()[key]=next.items.map((item,index)=>({...item,id:prefix+index}));
+      }else delete fixedRoomFurniture()[key];
+      layoutChoices()[key]=next.index;save();draw();
       const chosen=next.option;
       msg(kind==='toilet'?'已切换为'+(chosen.variant==='bathtub'?'浴缸':'淋浴')+'方案':kind==='bed'?'已切换为'+((Math.min(chosen.items[0].w,chosen.items[0].d)/1000).toFixed(1)+' m')+'床的摆法':'已切换到第 '+(next.index+1)+' 种摆法');
   }
@@ -4490,7 +4530,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
         const area=roomZone(floor,room),roomKey=floor+'-'+area.id,manual=addedFurniture();
         const occupied=fixturesForFloor(floor).filter(item=>manual[item.id]||item.key!==roomKey);
         replacement=findRoomFunctionPlacement(floor,area,kind,occupied);
-        valid=!!replacement.length;
+        valid=!!replacement.length||kind==='kitchen'&&hasKitchenWorktop(kitchenTypesInRoom(occupied,roomKey));
       }
     }finally{
       const restored=state;state=previous;

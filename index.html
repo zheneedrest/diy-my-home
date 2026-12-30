@@ -972,8 +972,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   const bathroomSink={"size":[600,400],"paths":[[[0,-123.81],[8.92,-123.67],[17.98,-123.23],[27.15,-122.49],[36.41,-121.42],[45.72,-120.03],[50.39,-119.21],[55.06,-118.3],[59.72,-117.3],[64.38,-116.21],[69.02,-115.04],[73.65,-113.78],[78.26,-112.43],[82.84,-110.99],[87.39,-109.46],[91.9,-107.85],[96.37,-106.15],[100.8,-104.36],[105.17,-102.48],[109.49,-100.52],[113.75,-98.48],[117.94,-96.35],[122.06,-94.15],[126.11,-91.86],[130.08,-89.5],[133.97,-87.06],[137.77,-84.55],[141.48,-81.97],[145.1,-79.32],[148.61,-76.61],[152.03,-73.83],[155.34,-70.99],[158.54,-68.1],[161.63,-65.16],[164.61,-62.17],[167.47,-59.13],[170.22,-56.04],[172.84,-52.92],[175.35,-49.76],[177.73,-46.57],[179.99,-43.34],[182.13,-40.1],[184.15,-36.83],[186.04,-33.54],[187.8,-30.23],[189.45,-26.92],[190.97,-23.59],[192.36,-20.26],[193.64,-16.93],[194.79,-13.6],[195.83,-10.27],[196.75,-6.95],[197.55,-3.64],[198.23,-0.34],[198.81,2.95],[199.28,6.21],[199.63,9.46],[199.89,12.68],[200.04,15.88],[200.09,19.05],[200.04,22.22],[199.89,25.42],[199.63,28.64],[199.28,31.88],[198.81,35.15],[198.23,38.43],[197.55,41.73],[196.75,45.04],[195.83,48.36],[194.79,51.69],[193.64,55.02],[192.36,58.36],[190.97,61.69],[189.45,65.01],[187.8,68.33],[186.04,71.63],[184.15,74.92],[182.13,78.19],[179.99,81.44],[177.73,84.66],[175.35,87.85],[172.84,91.01],[170.22,94.14],[167.47,97.22],[164.61,100.26],[161.63,103.25],[158.54,106.2],[155.34,109.09],[152.03,111.93],[148.61,114.7],[145.1,117.41],[141.48,120.06],[137.77,122.64],[133.97,125.15],[130.08,127.59],[126.11,129.96],[122.06,132.24],[117.94,134.45],[113.75,136.57],[109.49,138.62],[105.17,140.58],[100.8,142.45],[96.37,144.24],[91.9,145.95],[87.39,147.56],[82.84,149.09],[78.26,150.52],[73.65,151.87],[69.02,153.14],[64.38,154.31],[59.72,155.39],[55.06,156.39],[50.39,157.3],[45.72,158.13],[36.41,159.52],[27.15,160.58],[17.98,161.33],[8.92,161.76],[0,161.9],[-8.92,161.76],[-17.98,161.33],[-27.15,160.58],[-36.41,159.52],[-45.72,158.13],[-50.39,157.3],[-55.06,156.39],[-59.72,155.39],[-64.38,154.31],[-69.02,153.14],[-73.65,151.87],[-78.26,150.52],[-82.84,149.09],[-87.39,147.56],[-91.9,145.95],[-96.37,144.24],[-100.8,142.45],[-105.17,140.58],[-109.49,138.62],[-113.75,136.57],[-117.94,134.45],[-122.06,132.24],[-126.11,129.96],[-130.08,127.59],[-133.97,125.15],[-137.77,122.64],[-141.48,120.06],[-145.1,117.41],[-148.61,114.7],[-152.03,111.93],[-155.34,109.09],[-158.54,106.2],[-161.63,103.25],[-164.61,100.26],[-167.47,97.22],[-170.22,94.14],[-172.84,91.01],[-175.35,87.85],[-177.73,84.66],[-179.99,81.44],[-182.13,78.19],[-184.15,74.92],[-186.04,71.63],[-187.8,68.33],[-189.45,65.01],[-190.97,61.69],[-192.36,58.36],[-193.64,55.02],[-194.79,51.69],[-195.83,48.36],[-196.75,45.04],[-197.55,41.73],[-198.23,38.43],[-198.81,35.15],[-199.28,31.88],[-199.63,28.64],[-199.89,25.42],[-200.04,22.22],[-200.09,19.05],[-200.04,15.88],[-199.89,12.68],[-199.63,9.46],[-199.28,6.21],[-198.81,2.95],[-198.23,-0.34],[-197.55,-3.64],[-196.75,-6.95],[-195.83,-10.27],[-194.79,-13.6],[-193.64,-16.93],[-192.36,-20.26],[-190.97,-23.59],[-189.45,-26.92],[-187.8,-30.23],[-186.04,-33.54],[-184.15,-36.83],[-182.13,-40.1],[-179.99,-43.34],[-177.73,-46.57],[-175.35,-49.76],[-172.84,-52.92],[-170.22,-56.04],[-167.47,-59.13],[-164.61,-62.17],[-161.63,-65.16],[-158.54,-68.1],[-155.34,-70.99],[-152.03,-73.83],[-148.61,-76.61],[-145.1,-79.32],[-141.48,-81.97],[-137.77,-84.55],[-133.97,-87.06],[-130.08,-89.5],[-126.11,-91.86],[-122.06,-94.15],[-117.94,-96.35],[-113.75,-98.48],[-109.49,-100.52],[-105.17,-102.48],[-100.8,-104.36],[-96.37,-106.15],[-91.9,-107.85],[-87.39,-109.46],[-82.84,-110.99],[-78.26,-112.43],[-73.65,-113.78],[-69.02,-115.04],[-64.38,-116.21],[-59.72,-117.3],[-55.06,-118.3],[-50.39,-119.21],[-45.72,-120.03],[-36.41,-121.42],[-27.15,-122.49],[-17.98,-123.23],[-8.92,-123.67],[0,-123.81]],[[-15.58,-47.85],[-15.57,-48.18],[-15.56,-48.51],[-15.54,-48.84],[-15.52,-49.18],[-15.48,-49.52],[-15.43,-49.86],[-15.38,-50.2],[-15.32,-50.55],[-15.25,-50.89],[-15.17,-51.24],[-15.08,-51.59],[-14.98,-51.93],[-14.87,-52.28],[-14.75,-52.62],[-14.62,-52.97],[-14.48,-53.31],[-14.34,-53.65],[-14.18,-53.99],[-14.01,-54.33],[-13.84,-54.66],[-13.65,-54.99],[-13.46,-55.32],[-13.25,-55.65],[-13.04,-55.97],[-12.82,-56.28],[-12.58,-56.59],[-12.34,-56.9],[-12.09,-57.2],[-11.84,-57.49],[-11.57,-57.78],[-11.3,-58.06],[-11.02,-58.34],[-10.73,-58.61],[-10.43,-58.87],[-10.13,-59.12],[-9.82,-59.37],[-9.5,-59.6],[-9.18,-59.83],[-8.86,-60.05],[-8.52,-60.27],[-8.19,-60.47],[-7.85,-60.67],[-7.5,-60.85],[-7.16,-61.03],[-6.8,-61.2],[-6.45,-61.35],[-6.09,-61.5],[-5.73,-61.64],[-5.37,-61.77],[-5.01,-61.9],[-4.65,-62.01],[-4.29,-62.11],[-3.92,-62.21],[-3.56,-62.29],[-3.2,-62.37],[-2.83,-62.44],[-2.47,-62.5],[-2.11,-62.55],[-1.76,-62.59],[-1.4,-62.63],[-1.05,-62.65],[-0.69,-62.67],[-0.35,-62.68],[0,-62.69],[0.35,-62.68],[0.69,-62.67],[1.05,-62.65],[1.4,-62.63],[1.76,-62.59],[2.11,-62.55],[2.47,-62.5],[2.83,-62.44],[3.2,-62.37],[3.56,-62.29],[3.92,-62.21],[4.29,-62.11],[4.65,-62.01],[5.01,-61.9],[5.37,-61.77],[5.73,-61.64],[6.09,-61.5],[6.45,-61.35],[6.8,-61.2],[7.16,-61.03],[7.5,-60.85],[7.85,-60.67],[8.19,-60.47],[8.52,-60.27],[8.86,-60.05],[9.18,-59.83],[9.5,-59.6],[9.82,-59.37],[10.13,-59.12],[10.43,-58.87],[10.73,-58.61],[11.02,-58.34],[11.3,-58.06],[11.57,-57.78],[11.84,-57.49],[12.09,-57.2],[12.34,-56.9],[12.58,-56.59],[12.82,-56.28],[13.04,-55.97],[13.25,-55.65],[13.46,-55.32],[13.65,-54.99],[13.84,-54.66],[14.01,-54.33],[14.18,-53.99],[14.34,-53.65],[14.48,-53.31],[14.62,-52.97],[14.75,-52.62],[14.87,-52.28],[14.98,-51.93],[15.08,-51.59],[15.17,-51.24],[15.25,-50.89],[15.32,-50.55],[15.38,-50.2],[15.43,-49.86],[15.48,-49.52],[15.52,-49.18],[15.54,-48.84],[15.56,-48.51],[15.57,-48.18],[15.58,-47.85],[15.57,-47.52],[15.56,-47.19],[15.54,-46.85],[15.52,-46.52],[15.48,-46.18],[15.43,-45.84],[15.38,-45.49],[15.32,-45.15],[15.25,-44.8],[15.17,-44.46],[15.08,-44.11],[14.98,-43.77],[14.87,-43.42],[14.75,-43.08],[14.62,-42.73],[14.48,-42.39],[14.34,-42.05],[14.18,-41.71],[14.01,-41.37],[13.84,-41.03],[13.65,-40.7],[13.46,-40.37],[13.25,-40.05],[13.04,-39.73],[12.82,-39.41],[12.58,-39.1],[12.34,-38.8],[12.09,-38.5],[11.84,-38.2],[11.57,-37.91],[11.3,-37.63],[11.02,-37.36],[10.73,-37.09],[10.43,-36.83],[10.13,-36.58],[9.82,-36.33],[9.5,-36.09],[9.18,-35.86],[8.86,-35.64],[8.52,-35.43],[8.19,-35.23],[7.85,-35.03],[7.5,-34.85],[7.16,-34.67],[6.8,-34.5],[6.45,-34.34],[6.09,-34.19],[5.73,-34.05],[5.37,-33.92],[5.01,-33.8],[4.65,-33.69],[4.29,-33.59],[3.92,-33.49],[3.56,-33.4],[3.2,-33.33],[2.83,-33.26],[2.47,-33.2],[2.11,-33.15],[1.76,-33.11],[1.4,-33.07],[1.05,-33.05],[0.69,-33.03],[0.35,-33.02],[0,-33.01],[-0.35,-33.02],[-0.69,-33.03],[-1.05,-33.05],[-1.4,-33.07],[-1.76,-33.11],[-2.11,-33.15],[-2.47,-33.2],[-2.83,-33.26],[-3.2,-33.33],[-3.56,-33.4],[-3.92,-33.49],[-4.29,-33.59],[-4.65,-33.69],[-5.01,-33.8],[-5.37,-33.92],[-5.73,-34.05],[-6.09,-34.19],[-6.45,-34.34],[-6.8,-34.5],[-7.16,-34.67],[-7.5,-34.85],[-7.85,-35.03],[-8.19,-35.23],[-8.52,-35.43],[-8.86,-35.64],[-9.18,-35.86],[-9.5,-36.09],[-9.82,-36.33],[-10.13,-36.58],[-10.43,-36.83],[-10.73,-37.09],[-11.02,-37.36],[-11.3,-37.63],[-11.57,-37.91],[-11.84,-38.2],[-12.09,-38.5],[-12.34,-38.8],[-12.58,-39.1],[-12.82,-39.41],[-13.04,-39.73],[-13.25,-40.05],[-13.46,-40.37],[-13.65,-40.7],[-13.84,-41.03],[-14.01,-41.37],[-14.18,-41.71],[-14.34,-42.05],[-14.48,-42.39],[-14.62,-42.73],[-14.75,-43.08],[-14.87,-43.42],[-14.98,-43.77],[-15.08,-44.11],[-15.17,-44.46],[-15.25,-44.8],[-15.32,-45.15],[-15.38,-45.49],[-15.43,-45.84],[-15.48,-46.18],[-15.52,-46.52],[-15.54,-46.85],[-15.56,-47.19],[-15.57,-47.52],[-15.58,-47.85]],[[300,200],[300,-200],[-300,-200],[-300,200],[300,200]]]};
   M.dxfFurniture.basin=bathroomSink;
   const islandDimensions=[1800,650];
-  const kitchenRunSize=M.dxfFurniture?.compactKitchenRun?.size||[600,2150];
-  const kitchenRunDepth=length=>length*Math.min(...kitchenRunSize)/Math.max(...kitchenRunSize);
+  const kitchenCounterDepth=600;
   const sofaSize=M.dxfFurniture.sofa.size;
   const sofaTwoSize=M.dxfFurniture.sofaTwo.size;
   const chairSize=M.dxfFurniture?.chair?.size||[570,485];
@@ -987,13 +986,13 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     dining:[['table',0,'middle',1200,750,750],['chair',-340,['middle',-690],450,450,470],['chair',340,['middle',-690],450,450,470],['chair',-340,['middle',690],450,450,470],['chair',340,['middle',690],450,450,470]],
     diningRound:[['roundTable',0,'middle',1050,1050,750],['chair',-820,'middle',diningChairSize,diningChairSize,470],['chair',820,'middle',diningChairSize,diningChairSize,470]],
     diningFamily:[['table',0,'middle',1800,900,750],['chair',-590,['middle',-780],450,450,470],['chair',0,['middle',-780],450,450,470],['chair',590,['middle',-780],450,450,470],['chair',-590,['middle',780],450,450,470],['chair',0,['middle',780],450,450,470],['chair',590,['middle',780],450,450,470]],
-    kitchen:[['counter',0,530,2200,kitchenRunDepth(2200),880],['island',0,'far',...islandDimensions,880]],
-    kitchenWall:[['counter',-350,530,2000,kitchenRunDepth(2000),880],['fridge',1250,440,650,650,1800],['island',-350,'far',...islandDimensions,880]],
+    kitchen:[['counter',0,530,2200,kitchenCounterDepth,880],['island',0,'far',...islandDimensions,880]],
+    kitchenWall:[['counter',-350,530,2000,kitchenCounterDepth,880],['fridge',1250,440,650,650,1800],['island',-350,'far',...islandDimensions,880]],
     toilet:[['toilet',0,430,650,720,710],['basin',-750,230,550,450,850],['shower',300,'far',900,900,1900]],
     storage:[['cabinet',0,400,950,430,1750]],
     balcony:[['roundTable',0,0,650,650,730],['chair',-680,0,...chairSize,470],['chair',680,0,...chairSize,470]]
   };
-  const furnitureNames={bed:'床',nightstand:'床头柜',wardrobe:'衣柜',sofa:'沙发 1',sofaTwo:'沙发 2',armchair:'单人沙发',coffee:'茶几',media:'电视柜',desk:'书桌',chair:'椅子',bookcase:'书柜',table:'餐桌',counter:'厨柜',island:'岛台',cabinet:'柜子',fridge:'冰箱',toilet:'坐便器',basin:'洗手盆',faucet:'水龙头',bathVanity:'洗手台',shower:'淋浴',bathtub:'浴缸',lounge:'休闲椅',sideTable:'边几',roundTable:'圆桌',piano:'钢琴',tv:'电视',planter:'植物',cat:'猫'};
+  const furnitureNames={bed:'床',nightstand:'床头柜',wardrobe:'衣柜',sofa:'沙发 1',sofaTwo:'沙发 2',armchair:'单人沙发',coffee:'茶几',media:'电视柜',desk:'书桌',chair:'椅子',bookcase:'书柜',table:'餐桌',counter:'厨房台面',island:'岛台',cabinet:'柜子',fridge:'冰箱',toilet:'坐便器',basin:'洗手盆',faucet:'水龙头',bathVanity:'洗手台',shower:'淋浴',bathtub:'浴缸',lounge:'休闲椅',sideTable:'边几',roundTable:'圆桌',piano:'钢琴',tv:'电视',planter:'植物',cat:'猫'};
 
   const candidateCache=new Map();
   const doorCache=new Map();
@@ -1420,9 +1419,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       if(best){options.splice(1,0,{...base,variant:'piano',items:[...base.items,best]});return}
     }
   }
-  function wallFurniturePlaces(floor,zone,type,occupied=[],gap=30,preferred=null){
+  function wallFurniturePlaces(floor,zone,type,occupied=[],gap=30,preferred=null,islandWidth=islandDimensions[0]){
     const storage=type==='cabinet';
-    const [width,depth,height]=storage?[600,430,1750]:[...islandDimensions,880];
+    const [width,depth,height]=storage?[600,430,1750]:[islandWidth,islandDimensions[1],880];
     const wallGap=30, endGap=25;
     const openings=doorOpenings(floor),mask=furnishingMask(floor,zone);
     const tracks=new Map(),cut=starts[floor-1]+1200;
@@ -1664,8 +1663,15 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const islands=wallFurniturePlaces(floor,zone,'island');
       let hasIsland=false;
       for(const option of result){
-        const island=islands.find(item=>option.items.every(other=>furnitureSeparate(item,other,550)));
-        if(island){option.items.push(island);option.score+=15;hasIsland=true}
+        const appliances=option.items.filter(item=>!isKitchenWorktop(item.type));
+        const anchor=option.items[0];
+        const distance=item=>Math.hypot(item.x-anchor.x,item.y-anchor.y);
+        const island=islands.filter(item=>appliances.every(other=>furnitureSeparate(item,other,30)))
+          .sort((a,b)=>distance(a)-distance(b))[0];
+        if(island){
+          option.items=[island,...appliances];
+          hasIsland=true;
+        }
       }
       if(!hasIsland&&islands.length){
         const island=islands[0];
@@ -2246,10 +2252,25 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     return furnitureRoomMask({baseCells});
   }
   const kitchenFixtureTypes=new Set(['island','counter','fridge']);
-  function kitchenTypesInRoom(items,key){
-    return new Set(items.filter(item=>item.key===key&&kitchenFixtureTypes.has(item.type)).map(item=>item.type));
+  const isKitchenWorktop=type=>type==='counter'||type==='island';
+  const kitchenFixtureSlot=type=>isKitchenWorktop(type)?'worktop':type;
+  function kitchenRoomKey(floor,item){
+    const room=roomAtExact(floor,item.x,item.y);
+    return room?floor+'-R'+room.id:item.key;
   }
-  function hasKitchenWorktop(types){return types.has('counter')||types.has('island')}
+  function kitchenTypesInRoom(items,key){
+    const [level,zoneId]=key.split('-'),floor=Number(level);
+    const bath=depressedZones.find(zone=>zone.id===zoneId);
+    const roomKey=bath?kitchenRoomKey(floor,{key,x:(bath.x0+bath.x1)/2,y:(bath.y0+bath.y1)/2}):key;
+    return new Set(items.filter(item=>kitchenFixtureTypes.has(item.type)&&
+      (item.key===key||kitchenRoomKey(floor,item)===roomKey)).map(item=>kitchenFixtureSlot(item.type)));
+  }
+  function hasKitchenWorktop(types){return types.has('worktop')}
+  function kitchenFixtureAlreadyPlaced(floor,zone,type,items){
+    const key=floor+'-'+zone.id;
+    return kitchenFixtureTypes.has(type)&&functionKinds(uses()[key]).includes('kitchen')&&
+      kitchenTypesInRoom(items,key).has(kitchenFixtureSlot(type));
+  }
   function fixturesForFloor(floor){
     const assigned=Object.entries(uses()).filter(([key])=>key.startsWith(floor+'-'));
     const additions=Object.values(addedFurniture()).filter(item=>item.floor===floor);
@@ -2293,25 +2314,33 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       if(override.removed)continue;
       const x=override.x??item.x,y=override.y??item.y;
       const room=roomAtExact(floor,x,y);
-      items.push(fixtureAtTurn({...item,x,y,side:item.side||'N',key:room?floor+'-R'+room.id:null},override.rotation||0));
+      const recess=kitchenFixtureTypes.has(item.type)&&depressedZones.find(zone=>
+        zone.id===item.zoneId&&x>=zone.x0&&x<=zone.x1&&y>=zone.y0&&y<=zone.y1);
+      const key=recess?floor+'-'+recess.id:room?floor+'-R'+room.id:null;
+      items.push(fixtureAtTurn({...item,x,y,side:item.side||'N',key},override.rotation||0));
     }
     for(const terrace of terraces)for(const item of terrace.items){
       const edit=furnitureOverrides()[item.id]||{};
       if(!edit.removed)items.push(fixtureAtTurn({...item,x:edit.x??item.x,y:edit.y??item.y},edit.rotation||0));
     }
     // Older saved layouts can already contain duplicates. Prefer manually added pieces.
-    const allocatedKitchenFixtures=new Set();
+    const allocatedKitchenFixtures=new Map(),kitchenRooms=new Set();
     const manualIds=new Set(additions.map(item=>item.id));
-    const kitchenSlot=item=>item.key+':'+item.type;
+    const kitchenItems=new Map();
     for(const item of items){
-      if(item.key&&kitchenFixtureTypes.has(item.type)&&manualIds.has(item.id))allocatedKitchenFixtures.add(kitchenSlot(item));
+      if(!item.key||!kitchenFixtureTypes.has(item.type))continue;
+      const roomKey=kitchenRoomKey(floor,item);
+      if(functionKinds(uses()[item.key]).includes('kitchen')||functionKinds(uses()[roomKey]).includes('kitchen'))kitchenRooms.add(roomKey);
+      const slot=roomKey+':'+kitchenFixtureSlot(item.type);
+      kitchenItems.set(item,{roomKey,slot});
+      const priority=(manualIds.has(item.id)?2:0)+(item.type==='island'?1:0);
+      const prior=allocatedKitchenFixtures.get(slot);
+      if(!prior||priority>prior.priority)allocatedKitchenFixtures.set(slot,{item,priority});
     }
     items=items.filter(item=>{
-      if(!item.key||!kitchenFixtureTypes.has(item.type)||manualIds.has(item.id))return true;
-      const slot=kitchenSlot(item);
-      if(allocatedKitchenFixtures.has(slot))return false;
-      allocatedKitchenFixtures.add(slot);
-      return true;
+      const placement=kitchenItems.get(item);
+      return !placement||manualIds.has(item.id)&&!kitchenRooms.has(placement.roomKey)||
+        allocatedKitchenFixtures.get(placement.slot).item===item;
     });
     for(const old of floorFixtureCache.keys())if(old.startsWith(floor+'|'))floorFixtureCache.delete(old);
     for(const item of items){
@@ -2343,7 +2372,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     state.modelLayoutInitialized=true;state.modelLayoutVersion=3;save();
   }
   const planFurnitureFill='#fff';
-  function drawKitchenIsland(item,b,color){
+  function drawKitchenWorktop(item,b,color){
     const horizontal=item.w>=item.d;
     const long=horizontal?item.w:item.d,depth=horizontal?item.d:item.w;
     const turn=item.rotation||0,baseHorizontal=turn%180===0?horizontal:!horizontal;
@@ -2354,15 +2383,14 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       b,planFurnitureFill,color,selectedFurnitureId===item.id?1.35:.95);
     const paths=M.dxfFurniture?.kitchenRun?.paths;
     if(!paths||paths.length<35)return;
-    // Separate the sink and hob from the original wall run and place them
-    // at actual fixture scale on the wider island countertop.
+    // Draw the CAD sink and hob within the worktop without stretching either symbol.
     const groups=[paths.slice(25,35),paths.slice(15,20)];
     ctx.save();ctx.strokeStyle=color;ctx.lineWidth=(.85)*(linePlan ? .73 : 1);ctx.beginPath();
     groups.forEach((group,index)=>{
       const points=group.flat();
       const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
       const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-      const scale=Math.min(1,depth*.76/(x1-x0),1800*.40/(y1-y0));
+      const scale=Math.min(1,depth*.76/(x1-x0),long*.40/(y1-y0));
       const cx=(x0+x1)/2,cy=(y0+y1)/2,offset=long*(index===0?-.25:.25);
       for(const path of group)path.forEach(([x,y],i)=>{
         const q=point(world(offset+(y-cy)*scale,-(x-cx)*scale),b);
@@ -2400,7 +2428,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     return outline;
   }
   function drawDxfFurniture(item,b,color){
-    const symbol=M.dxfFurniture?.[item.type==='counter'?'compactKitchenRun':item.type];
+    const symbol=M.dxfFurniture?.[item.type];
     if(!symbol)return false;
     if(item.type==='chair'&&item.dining)return false;
     const sourceLongX=symbol.size[0]>=symbol.size[1],rotated=item.rotation===90||item.rotation===270;
@@ -2510,7 +2538,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       ctx.beginPath();ctx.ellipse(center.x,center.y,edge.x-center.x,edge.y-center.y,0,0,Math.PI*2);
       ctx.fillStyle=planFurnitureFill;ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=(1)*(linePlan ? .73 : 1);ctx.stroke();return;
     }
-    if(item.type==='island'){drawKitchenIsland(item,b,color);return}
+    if(isKitchenWorktop(item.type)){drawKitchenWorktop(item,b,color);return}
     if(item.type==='media'&&M.dxfFurniture?.tv){
       const horizontal=item.w>=item.d;
       poly([[item.x-item.w/2,item.y-item.d/2],[item.x+item.w/2,item.y-item.d/2],
@@ -4013,7 +4041,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
   const compactFurnitureSpecs={
     bed:[furnitureSpecs.bedSmall[0]],
     study:[['desk',0,0,1050,550,750]],
-    kitchen:[['counter',0,0,1600,kitchenRunDepth(1600),880]],
+    kitchen:[['counter',0,0,1600,kitchenCounterDepth,880]],
     storage:[['cabinet',0,0,850,420,1750]],
     toilet:[['toilet',0,0,430,700,710]]
   };
@@ -4051,7 +4079,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const required=essentialFurniture[kind];
     if(!required)return [];
     const present=kind==='kitchen'?kitchenTypesInRoom(occupied,floor+'-'+zone.id):new Set();
-    const fits=item=>!present.has(item.type)&&furnitureFitsRoom(mask,item,item.x,item.y)&&clearsDoorSwing(floor,item)&&
+    const fits=item=>!present.has(kitchenFixtureSlot(item.type))&&furnitureFitsRoom(mask,item,item.x,item.y)&&clearsDoorSwing(floor,item)&&
       occupied.every(other=>furnitureSeparate(item,other,gap));
     const candidates=[...fixtureCandidates(floor,zone,kind),
       ...(zone.roomId!==undefined&&publicFunctions.has(kind)?compactFunctionOptions(floor,zone,kind,plan):[])];
@@ -4128,7 +4156,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const mask=furnishingMask(floor,zone);
       const present=kind==='kitchen'?kitchenTypesInRoom(occupied,key):new Set();
       const reuseKitchen=hasKitchenWorktop(present);
-      const available=item=>!present.has(item.type)&&furnitureFitsRoom(mask,item,item.x,item.y)&&
+      const available=item=>!present.has(kitchenFixtureSlot(item.type))&&furnitureFitsRoom(mask,item,item.x,item.y)&&
         occupied.every(other=>furnitureSeparate(item,other,30));
       const choices=layoutCandidates(floor,zone,kind);
       const availableWalls=kind==='storage'?storageWallLayouts(floor,zone,occupied):[];
@@ -4495,9 +4523,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       const currentIndex=layoutChoices()[key]||0;
       const kitchen=functionKinds(kind).includes('kitchen');
       const present=kitchen?kitchenTypesInRoom(occupied,key):new Set();
-      const alternatives=options.map((option,index)=>({option,index,items:option.items.filter(item=>!present.has(item.type))}))
+      const alternatives=options.map((option,index)=>({option,index,items:option.items.filter(item=>!present.has(kitchenFixtureSlot(item.type)))}))
         .filter(({items,index})=>(index!==currentIndex||fixedRoomFurniture()[key])&&
-          (!kitchen||hasKitchenWorktop(present)||items.some(item=>item.type==='counter'||item.type==='island'))&&
+          (!kitchen||hasKitchenWorktop(present)||items.some(item=>isKitchenWorktop(item.type)))&&
           items.every(item=>furnitureFitsRoom(mask,item,item.x,item.y)&&occupied.every(other=>furnitureSeparate(item,other,30))));
       const next=alternatives.find(({index})=>index>currentIndex)||alternatives[0];
       if(!next){msg('当前房间没有另一种可用摆法');return}
@@ -4576,7 +4604,7 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     sofa:sofaModels.map(([kind,,,w,d,h],i)=>[['单人','双人','三人'][i]+' · '+(w/1000).toFixed(1)+' m',w,d,h,kind]),
     bed:[1200,1500,1800].map(w=>[w/1000+' 米',w,2000,520]),
     table:[['双人圆桌','diningRound'],['四人桌','dining'],['六人桌','diningFamily']],
-    island:[['短款 · 1.8 米',1800,650,880],['长款 · 2.4 米',2400,650,880]],
+    island:[['短款 · 1.8 米',...islandDimensions,880],['长款 · 2.4 米',2400,islandDimensions[1],880]],
     cabinet:[900,1200,1800].map(w=>[w/1000+' 米',w,430,1750]),
     wardrobe:[1200,1600,2000].map(w=>[w/1000+' 米',w,600,2200]),
     bookcase:[800,1200,1600].map(w=>[w/1000+' 米',w,350,1900])
@@ -4603,6 +4631,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const room=center?roomAtExact(floor,center.x,center.y):menuAnchor.room;
     const zone=center?(room?roomZone(floor,room):depressedZones.find(z=>center.key===floor+'-'+z.id)):menuAnchor.zone||roomZone(floor,room);
     if(!zone){msg('请先把家具移到房间内');return}
+    if(!center&&kitchenFixtureAlreadyPlaced(floor,zone,type,all)){
+      msg('这个厨房已有台面，请选中原岛台更换尺寸');return
+    }
     const mask=furnishingMask(floor,zone),others=all.filter(f=>!members.includes(f));
     let angle=center?.rotation||0;
     if(center){
@@ -4616,13 +4647,21 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       // The armchair CAD backrest is on the opposite edge from the two couches.
       if((center.type==='armchair')!==(next==='armchair'))angle+=180;
     }
-    const choices=[angle,angle+90].map(turn=>{
+    const choices=type==='island'?[]:[angle,angle+90].map(turn=>{
       const parts=variantParts(type,index,turn);
       const shapes=parts.map(p=>fixtureAtTurn(p,turn));
       return {turn,parts,shapes,w:2*Math.max(...shapes.map(p=>Math.abs(p.dx)+furnitureFrame(p).halfX)),
         d:2*Math.max(...shapes.map(p=>Math.abs(p.dy)+furnitureFrame(p).halfY))};
     });
     let found;
+    if(type==='island'){
+      const parts=variantParts(type,index,0);
+      const placement=wallFurniturePlaces(floor,zone,type,others,30,center||menuAnchor.point,parts[0].w)[0];
+      if(placement){
+        const turn={N:0,E:270,S:180,W:90}[placement.side];
+        found={x:placement.x,y:placement.y,turn,parts};
+      }
+    }
     for(const choice of choices){
       found=searchFurniturePosition(zone,[choice],center||menuAnchor.point,({x,y,shapes})=>shapes.every(p=>{
         const f={...p,x:x+p.dx,y:y+p.dy,zoneId:zone.id};
@@ -4632,7 +4671,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       }));
       if(found)break;
     }
-    if(!found){msg('房间内没有足够空间，原布置已保留');return}
+    if(!found){
+      msg(type==='island'?'没有可贴墙放置该尺寸岛台的位置':'房间内没有足够空间，原布置已保留');return
+    }
     snapshot();
     const custom=addedFurniture(),edits=furnitureOverrides(),key=center?.key;
     const linked=center&&!custom[center.id]&&uses()[key];
@@ -4688,6 +4729,9 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const bedSpec=type==='bedSingle'?furnitureSpecs.bedSmall[0]:type==='bed'?furnitureSpecs.bed[0]:null;
     const [w,d,h]=bedSpec?bedSpec.slice(3):importedHeight[type]?[...imported.size,importedHeight[type]]:spec.slice(3);
     const mask=furnishingMask(currentFloor,zone),items=fixturesForFloor(currentFloor),kind=type==='bedSingle'?'bed':type;
+    if(kitchenFixtureAlreadyPlaced(currentFloor,zone,type,items)){
+      msg(type==='fridge'?'这个厨房已有冰箱':'这个厨房已有台面，请选中原岛台更换尺寸');return
+    }
     const item={type:kind,w,d,h,side:'N',zoneId:zone.id};
     const position=type==='island'?wallFurniturePlaces(currentFloor,zone,type,items,30,point)[0]:
       searchFurniturePosition(zone,[item,{...item,w:d,d:w,side:'W'}],point,candidate=>

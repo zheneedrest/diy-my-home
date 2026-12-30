@@ -4635,44 +4635,59 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       msg('这个厨房已有台面，请选中原岛台更换尺寸');return
     }
     const mask=furnishingMask(floor,zone),others=all.filter(f=>!members.includes(f));
-    let angle=center?.rotation||0;
-    if(center){
-      const swap=quarterTurn(angle)%180!==0;
-      const horizontal=swap?center.d>center.w:center.w>center.d;
-      if(center.type!=='roundTable'&&horizontal!==(type!=='bed'))angle+=90;
+    let turn=center?.rotation||0;
+    if(type==='table'&&center?.type==='table'){
+      const base=freezeItem(center);
+      if(base.d>base.w)turn+=90;
     }
     if(type==='sofa'&&center){
       const next=sofaModels[index][0];
       if(center.type===next){editMenu='';menuAnchor=null;draw();return}
       // The armchair CAD backrest is on the opposite edge from the two couches.
-      if((center.type==='armchair')!==(next==='armchair'))angle+=180;
+      if((center.type==='armchair')!==(next==='armchair'))turn+=180;
     }
-    const choices=type==='island'?[]:[angle,angle+90].map(turn=>{
-      const parts=variantParts(type,index,turn);
-      const shapes=parts.map(p=>fixtureAtTurn(p,turn));
-      return {turn,parts,shapes,w:2*Math.max(...shapes.map(p=>Math.abs(p.dx)+furnitureFrame(p).halfX)),
-        d:2*Math.max(...shapes.map(p=>Math.abs(p.dy)+furnitureFrame(p).halfY))};
+    const openings=doorOpenings(floor);
+    const fits=({x,y,shapes})=>shapes.every(p=>{
+      const item={...p,x:x+p.dx,y:y+p.dy,zoneId:zone.id};
+      const {halfX,halfY}=furnitureFrame(item);
+      const clearsDoors=center?clearsDoorSwing(floor,{...item,w:halfX*2,d:halfY*2},openings):
+        openings.every(q=>q.axis==='x'?Math.abs(item.y-q.y)>=halfY+250||Math.abs(item.x-q.x)>=halfX+(q.to-q.from)/2:
+          Math.abs(item.x-q.x)>=halfX+250||Math.abs(item.y-q.y)>=halfY+(q.to-q.from)/2);
+      return furnitureFitsRoom(mask,item,item.x,item.y)&&others.every(other=>furnitureSeparate(item,other,0))&&
+        clearsDoors;
     });
     let found;
-    if(type==='island'){
+    if(center){
+      // A size change tests only the current anchor. New additions may search for space.
+      const parts=variantParts(type,index,turn);
+      if(type!=='table'){
+        const base=freezeItem(center),part=parts[0];
+        if((base.w>base.d)!==(part.w>part.d))[part.w,part.d]=[part.d,part.w];
+        part.side=base.side;
+      }
+      const {x,y}=center;
+      const shapes=parts.map(part=>fixtureAtTurn(part,turn));
+      if(fits({x,y,shapes}))found={x,y,turn,parts};
+    }else if(type==='island'){
       const parts=variantParts(type,index,0);
-      const placement=wallFurniturePlaces(floor,zone,type,others,30,center||menuAnchor.point,parts[0].w)[0];
+      const placement=wallFurniturePlaces(floor,zone,type,others,30,menuAnchor.point,parts[0].w)[0];
       if(placement){
         const turn={N:0,E:270,S:180,W:90}[placement.side];
         found={x:placement.x,y:placement.y,turn,parts};
       }
-    }
-    for(const choice of choices){
-      found=searchFurniturePosition(zone,[choice],center||menuAnchor.point,({x,y,shapes})=>shapes.every(p=>{
-        const f={...p,x:x+p.dx,y:y+p.dy,zoneId:zone.id};
-        return furnitureFitsRoom(mask,f,f.x,f.y)&&others.every(o=>furnitureSeparate(f,o,0))&&
-          doorOpenings(floor).every(q=>q.axis==='x'?Math.abs(f.y-q.y)>=furnitureFrame(f).halfY+250||Math.abs(f.x-q.x)>=furnitureFrame(f).halfX+(q.to-q.from)/2:
-          Math.abs(f.x-q.x)>=furnitureFrame(f).halfX+250||Math.abs(f.y-q.y)>=furnitureFrame(f).halfY+(q.to-q.from)/2);
-      }));
-      if(found)break;
+    }else{
+      for(const turn of [0,90]){
+        const parts=variantParts(type,index,turn);
+        const shapes=parts.map(part=>fixtureAtTurn(part,turn));
+        const w=2*Math.max(...shapes.map(part=>Math.abs(part.dx)+furnitureFrame(part).halfX));
+        const d=2*Math.max(...shapes.map(part=>Math.abs(part.dy)+furnitureFrame(part).halfY));
+        found=searchFurniturePosition(zone,[{turn,parts,shapes,w,d}],menuAnchor.point,fits);
+        if(found)break;
+      }
     }
     if(!found){
-      msg(type==='island'?'没有可贴墙放置该尺寸岛台的位置':'房间内没有足够空间，原布置已保留');return
+      msg(center?'原位置放不下这个尺寸，已保留原家具':type==='island'?
+        '没有可贴墙放置该尺寸岛台的位置':'房间内没有足够空间，原布置已保留');return
     }
     snapshot();
     const custom=addedFurniture(),edits=furnitureOverrides(),key=center?.key;

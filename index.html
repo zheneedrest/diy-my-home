@@ -5174,8 +5174,8 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
     const render=()=>{
       sheet.classList.toggle('line-print',linePlan);
       const pxPerMm=96/25.4,resolution=3,scale=50;
-      // A3 portrait with 10 mm margins on each side.
-      const w=277*pxPerMm,h=400*pxPerMm;
+      // Leave 4 mm inside the A3 printable area for browser pagination rounding.
+      const w=277*pxPerMm,h=396*pxPerMm;
       const width=(positions.x1-positions.x0)/scale*pxPerMm;
       const height=(positions.y1-positions.y0)/scale*pxPerMm;
       paper.width=Math.round(w*resolution);paper.height=Math.round(h*resolution);
@@ -5626,10 +5626,10 @@ renderFloors();new ResizeObserver(resize).observe(stage);resize();
       #plan-print-sheet{display:none}
       @page{size:A3 portrait;margin:10mm}
       @media print{
-        .print-plan-ready,.print-plan-ready body{margin:0!important;padding:0!important;height:auto!important;overflow:visible!important;background:#fff!important}
+        .print-plan-ready,.print-plan-ready body{margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:visible!important;background:#fff!important}
         .print-plan-ready body>:not(#plan-print-sheet){display:none!important}
-        .print-plan-ready #plan-print-sheet{display:block;position:relative;width:277mm;height:399mm;overflow:hidden;break-inside:avoid;color:#31523e}
-        #plan-print-sheet canvas{display:block;position:absolute;inset:0;width:277mm;height:400mm}
+        .print-plan-ready #plan-print-sheet{display:block;position:fixed;top:0;left:0;width:277mm;height:396mm;margin:0;overflow:hidden;color:#31523e}
+        #plan-print-sheet canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
         #plan-print-sheet header{position:absolute;left:14mm;right:14mm;top:37mm;display:flex;align-items:baseline;gap:4mm;font-size:11pt}
         #plan-print-sheet header strong{font-size:21pt}
         #plan-print-sheet .print-scale{position:absolute;bottom:26mm;left:14mm;width:80mm;height:10mm;overflow:visible}
